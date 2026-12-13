@@ -27,29 +27,24 @@ object MaestroSub {
     private const val KEY = "device_id"
     internal const val CDN_ORIGIN = "https://cdn-test.wapmixx.ru"
 
-    /** Only the canonical panel's subscription may send its credential to our CDN. */
-    internal fun cdnFallbackUrl(subUrl: String, accountPath: String? = null): String? = try {
+    /** True when [subUrl] belongs to the canonical MaestroVPN panel. */
+    internal fun isCanonicalSubscription(subUrl: String): Boolean = try {
         val source = URI(subUrl)
         val panel = URI(BuildConfig.BACKEND_URL)
         val token = Regex("^/sub/([A-Za-z0-9._~+\\-]+=*)$").matchEntire(source.path.orEmpty())
             ?.groupValues?.get(1)
-        if (source.scheme != "https" || source.host != panel.host || source.port != panel.port ||
-            source.rawUserInfo != null || token == null || token == "." || token == ".."
-        ) null
-        else if (accountPath != null) {
-            require(accountPath == "/cabinet/api/balance" || accountPath == "/cabinet/api/runtime")
-            CDN_ORIGIN + accountPath
-        } else {
-            CDN_ORIGIN + source.rawPath + (source.rawQuery?.let { "?$it" } ?: "")
-        }
-    } catch (_: Exception) { null }
+        source.scheme == "https" && source.host == panel.host && source.port == panel.port &&
+            source.rawUserInfo == null && token != null && token != "." && token != ".."
+    } catch (_: Exception) { false }
+
+    /** Deprecated: CDN stack decommissioned on 2026-12-12. */
+    internal fun cdnFallbackUrl(subUrl: String, accountPath: String? = null): String? = null
 
     /**
-     * A control endpoint for the CDN origin. [pinnedAddress] is non-null when the request must be
-     * dialled to that literal edge address while the URL keeps the origin's name (see
-     * CdnPinnedClient). [viaTunnelProxy] marks the attempt that rides the LIVE tunnel through the
-     * loopback mixed inbound (see TunnelFetch) instead of the system network — first in the
-     * chain, with a short timeout, falling back to the direct chain when the tunnel is down.
+     * A control endpoint for the subscription fetch chain. [viaTunnelProxy] marks the attempt
+     * that rides the LIVE tunnel through the loopback mixed inbound (see TunnelFetch) instead
+     * of the system network — first in the chain, with a short timeout, falling back to the
+     * direct panel URL when the tunnel is down.
      */
     internal data class CdnEndpoint(
         val url: String,
@@ -57,26 +52,11 @@ object MaestroSub {
         val viaTunnelProxy: Boolean = false,
     )
 
-    /**
-     * CDN edge addresses worth dialling by literal address, in try order. `188.72.103.0/24` is the
-     * only Yandex-CDN range published in the federal mobile whitelist, and the four production
-     * edges are the ones the tunnel itself uses — if the tunnel can run on an operator, so can the
-     * control plane on the same address. GSLB alone is not enough: it may hand out an edge the
-     * operator's whitelist does not carry.
-     */
-    internal val CDN_EDGE_ADDRESSES = listOf(
-        "188.72.103.4",
-        "188.72.111.7",
-        "188.72.111.19",
-        "188.72.111.35",
-        "188.72.110.4",
-    )
+    /** Deprecated: CDN stack decommissioned on 2026-12-12. */
+    internal val CDN_EDGE_ADDRESSES: List<String> = emptyList()
 
-    /** Control endpoints in try order: canonical origin first, then the pinned edges. */
-    internal fun cdnEndpoints(subUrl: String, accountPath: String? = null): List<CdnEndpoint> {
-        val origin = cdnFallbackUrl(subUrl, accountPath) ?: return emptyList()
-        return listOf(CdnEndpoint(origin)) + CDN_EDGE_ADDRESSES.map { CdnEndpoint(origin, it) }
-    }
+    /** Deprecated: CDN stack decommissioned on 2026-12-12; returns empty list. */
+    internal fun cdnEndpoints(subUrl: String, accountPath: String? = null): List<CdnEndpoint> = emptyList()
 
     /**
      * Stable per-DEVICE id. Persisted once; on FIRST generation it is derived from ANDROID_ID so a

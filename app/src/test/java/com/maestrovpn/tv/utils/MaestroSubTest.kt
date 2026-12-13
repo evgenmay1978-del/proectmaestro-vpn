@@ -1,6 +1,7 @@
 package com.maestrovpn.tv.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,21 +41,14 @@ class MaestroSubTest {
         )
     }
 
-    /**
-     * The whitelist fallback keeps the CDN origin first, then dials the pinned whitelist edge by
-     * literal address while still carrying the origin's name for SNI/Host.
-     */
     @Test
-    fun cdnEndpointsKeepOriginThenPinnedWhitelistEdge() {
+    fun cdnEndpointsAreEmptyAfterDecommission() {
         val panel = com.maestrovpn.tv.BuildConfig.BACKEND_URL.trimEnd('/')
-        val endpoints = MaestroSub.cdnEndpoints("$panel/sub/token?device=d-123", "/cabinet/api/runtime")
-
-        assertEquals("https://cdn-test.wapmixx.ru/cabinet/api/runtime", endpoints.first().url)
-        assertNull(endpoints.first().pinnedAddress)
-        assertEquals("https://cdn-test.wapmixx.ru/cabinet/api/runtime", endpoints[1].url)
-        assertEquals("188.72.103.4", endpoints[1].pinnedAddress)
-        assertEquals(1 + MaestroSub.CDN_EDGE_ADDRESSES.size, endpoints.size)
-        assertEquals(MaestroSub.CDN_EDGE_ADDRESSES.sorted(), endpoints.drop(1).mapNotNull { it.pinnedAddress }.sorted())
+        assertTrue(MaestroSub.isCanonicalSubscription("$panel/sub/token?device=d-123"))
+        assertFalse(MaestroSub.isCanonicalSubscription("https://other.example/sub/token"))
+        assertNull(MaestroSub.cdnFallbackUrl("$panel/sub/token?device=d-123"))
+        assertTrue(MaestroSub.CDN_EDGE_ADDRESSES.isEmpty())
+        assertTrue(MaestroSub.cdnEndpoints("$panel/sub/token?device=d-123", "/cabinet/api/runtime").isEmpty())
     }
 
     @Test

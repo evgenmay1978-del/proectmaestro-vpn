@@ -1,5 +1,11 @@
 package com.maestrovpn.tv.whitelist
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,5 +62,27 @@ class SubXhttpPlanTest {
     @Test
     fun profilePortsDegradeToEmptyOnBrokenJson() {
         assertEquals(emptyMap<String, Int>(), SubXhttpPlan.profileXhttpPorts("{not json"))
+    }
+
+    @Test
+    fun xrayConfigsEnableSocksUdpOnLoopback() {
+        val node = SubXhttpNode(
+            tag = "DE node",
+            label = "DE node",
+            socksPort = 20801,
+            address = "1.2.3.4",
+            outbound = buildJsonObject { put("protocol", JsonPrimitive("vless")) },
+        )
+        val singleRoot = Json.parseToJsonElement(SubXhttpRuntime.xrayConfig(node, "1.2.3.4", 20801)) as JsonObject
+        val singleSettings = ((singleRoot["inbounds"] as JsonArray).first() as JsonObject)["settings"] as JsonObject
+        assertTrue((singleSettings["udp"] as JsonPrimitive).boolean)
+        assertEquals("127.0.0.1", (singleSettings["ip"] as JsonPrimitive).content)
+
+        val allRoot = Json.parseToJsonElement(
+            SubXhttpRuntime.xrayConfigAll(listOf(node to 20801), mapOf("DE node" to "1.2.3.4")),
+        ) as JsonObject
+        val allSettings = ((allRoot["inbounds"] as JsonArray).first() as JsonObject)["settings"] as JsonObject
+        assertTrue((allSettings["udp"] as JsonPrimitive).boolean)
+        assertEquals("127.0.0.1", (allSettings["ip"] as JsonPrimitive).content)
     }
 }
