@@ -15,19 +15,18 @@ class HttpSubscriptionWaitTest {
     private val canonical = "${BuildConfig.BACKEND_URL.trimEnd('/')}/sub/token"
 
     @Test
-    fun canonicalWithoutProxyKeepsTheOldBudget() {
-        assertEquals(12_000L, subscriptionWaitMs(canonical, 6_000))
-        assertEquals(30_000L, subscriptionWaitMs(canonical, 15_000))
+    fun canonicalWithoutProxyUsesPlainTimeoutBudget() {
+        assertEquals(6_000L, subscriptionWaitMs(canonical, 6_000))
+        assertEquals(15_000L, subscriptionWaitMs(canonical, 15_000))
     }
 
     @Test
     fun canonicalWithProxyAddsOneProxyAttempt() {
         TunnelFetch.proxyPort = 1
         try {
-            // Old budget (2 x timeoutMs) + the worst proxy attempt (3 s connect + 3 s read):
-            // the proxy must not eat the budget the direct and CDN attempts had.
-            assertEquals(18_000L, subscriptionWaitMs(canonical, 6_000))
-            assertEquals(36_000L, subscriptionWaitMs(canonical, 15_000))
+            // Plain direct timeout + one worst-case proxy attempt (3 s connect + 3 s read).
+            assertEquals(12_000L, subscriptionWaitMs(canonical, 6_000))
+            assertEquals(21_000L, subscriptionWaitMs(canonical, 15_000))
         } finally {
             TunnelFetch.clear()
         }

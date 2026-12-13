@@ -10,14 +10,10 @@ import org.junit.Test
 /**
  * D4 contract: a /sub answer keeps its HTTP status on the PLAIN transport too.
  *
- * The pinned CDN-edge branch already threw SubscriptionHttpException(status), the plain
- * HttpsURLConnection branch threw a bare IOException("subscription HTTP …") — a regression of
- * the incomplete merge-fix 96a96bd8. httpFetchSubscription maps SubscriptionHttpException to
- * SubscriptionFetch.HttpError and catches Throwable as Network, so only the typed exception
- * reaches SubscriptionHealth.report → the «подписка истекла» dialog.
- *
- * This test pins the mapping and the single decision point both branches share (they had already
- * drifted apart once — that is exactly the bug).
+ * httpFetchSubscription maps SubscriptionHttpException to SubscriptionFetch.HttpError and catches
+ * Throwable as Network, so only the typed exception reaches SubscriptionHealth.report → the
+ * «подписка истекла» dialog. Both active transports (tunnel proxy + plain HttpsURLConnection)
+ * share the single decision point.
  */
 class SubscriptionHttpStatusTest {
     @Test
@@ -43,14 +39,14 @@ class SubscriptionHttpStatusTest {
     @Test
     fun httpClientHasExactlyOnePlaceThatThrowsTheTypedException() {
         val source = appFile("src/main/java/com/maestrovpn/tv/utils/HTTPClient.kt").readText()
-        // All transports (pinned edge + HttpsURLConnection + tunnel proxy) must go through the
-        // shared check; a second direct throw would let them drift apart again.
+        // Both transports (tunnel proxy + plain HttpsURLConnection) must go through the shared
+        // check; a second direct throw would let them drift apart again.
         assertEquals(
             "exactly one 'throw SubscriptionHttpException(' is allowed (D4)",
             1,
             Regex("throw SubscriptionHttpException\\(").findAll(source).count(),
         )
-        assertEquals(3, Regex("requireSubscriptionHttpStatus\\(status\\)").findAll(source).count())
+        assertEquals(2, Regex("requireSubscriptionHttpStatus\\(status\\)").findAll(source).count())
     }
 
     private fun appFile(path: String): File {

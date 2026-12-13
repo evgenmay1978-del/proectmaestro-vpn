@@ -1,6 +1,5 @@
 package com.maestrovpn.tv.whitelist
 
-import com.maestrovpn.tv.utils.CdnPinnedClient
 import com.maestrovpn.tv.utils.MaestroSub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -60,28 +59,13 @@ object WhiteListBalanceClient {
         if (!source.rawPath.orEmpty().startsWith("/sub/")) return null
         val token = subscriptionPath.matchEntire(source.path.orEmpty())?.groupValues?.get(1) ?: return null
         if (token == "." || token == "..") return null
-        // Tunnel-fetch first when the tunnel is up (see TunnelFetch): the direct path to the
-        // panel is blocked from Russian networks. A refused proxy connection falls through to
-        // the direct chain below; a 4xx through the tunnel is a real diagnosis and returns
-        // null, exactly as on the direct path. The proxy branch bypasses the openConnection
-        // factory below — with the tunnel down (proxyPort = 0) this list stays empty and the
-        // existing tests are unaffected.
+        // Tunnel-fetch first when the tunnel is up, then direct canonical panel (CDN retired 2026-12-12).
         val canonicalBalance = URI("https", null, source.host, source.port, "/account/whitelist-balance", null, null).toURL().toString()
         val tunnel = if (TunnelFetch.isAvailable) listOf(MaestroSub.CdnEndpoint(canonicalBalance, viaTunnelProxy = true)) else emptyList()
-        val endpoints = tunnel + listOf(MaestroSub.CdnEndpoint(canonicalBalance)) +
-            MaestroSub.cdnEndpoints(subscriptionUrl, "/cabinet/api/balance")
+        val endpoints = tunnel + listOf(MaestroSub.CdnEndpoint(canonicalBalance))
         for (endpoint in endpoints) {
             var connection: HttpsURLConnection? = null
             try {
-                if (endpoint.pinnedAddress != null) {
-                    val parsed = URI(endpoint.url)
-                    val path = parsed.rawPath + (parsed.rawQuery?.let { "?$it" } ?: "")
-                    val response = CdnPinnedClient.get(parsed.host, endpoint.pinnedAddress, path, token,
-                        TIMEOUT_MS, MAX_RESPONSE_BYTES) ?: continue
-                    if (response.status in 500..599) continue
-                    if (response.status != HttpsURLConnection.HTTP_OK) return null
-                    return parse(response.body)
-                }
                 val request = if (endpoint.viaTunnelProxy) TunnelFetch.openConnection(endpoint.url) else openConnection(URL(endpoint.url))
                 connection = request
                 request.requestMethod = "GET"

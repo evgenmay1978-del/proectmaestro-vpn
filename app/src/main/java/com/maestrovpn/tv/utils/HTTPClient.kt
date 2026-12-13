@@ -26,10 +26,10 @@ import javax.net.ssl.HttpsURLConnection
 class SubscriptionHttpException(val status: Int) : IOException("subscription HTTP $status")
 
 /**
- * Keep the /sub HTTP status, for BOTH transports (the pinned CDN edge and the plain
- * HttpsURLConnection). 402 (expired) and 404/410 (token gone) are the diagnosis, not a
- * transient network failure: collapsing them into a plain IOException hid the panel verdict
- * (SubscriptionHealth.report never saw it) and left the in-app «подписка истекла» dialog dead.
+ * Keep the /sub HTTP status, for BOTH transports (tunnel proxy and plain HttpsURLConnection).
+ * 402 (expired) and 404/410 (token gone) are the diagnosis, not a transient network failure:
+ * collapsing them into a plain IOException hid the panel verdict (SubscriptionHealth.report
+ * never saw it) and left the in-app «подписка истекла» dialog dead.
  * One decision point on purpose — the two branches had already drifted apart once (D4,
  * регрессия неполного merge-фикса 96a96bd8).
  */
@@ -72,13 +72,10 @@ class HTTPClient : Closeable {
     }
 
     fun getString(url: String, timeoutMs: Long = 15_000): String {
-        val cdn = MaestroSub.cdnEndpoints(url)
-        if (cdn.isNotEmpty()) {
-            // Tunnel-fetch first when the tunnel is up: the direct path to the panel is
-            // blocked from Russian networks, and the tunnel's exit nodes reach it. A dead
-            // tunnel costs one instant refused connection, then the chain falls through.
+        if (MaestroSub.isCanonicalSubscription(url)) {
+            // Tunnel-fetch first when the tunnel is up, then direct panel (CDN stack retired 2026-12-12).
             val tunnel = if (TunnelFetch.isAvailable) listOf(MaestroSub.CdnEndpoint(url, viaTunnelProxy = true)) else emptyList()
-            return getSubscriptionString(tunnel + listOf(MaestroSub.CdnEndpoint(url)) + cdn, timeoutMs)
+            return getSubscriptionString(tunnel + listOf(MaestroSub.CdnEndpoint(url)), timeoutMs)
         }
         val request = client.newRequest()
         request.setUserAgent(userAgent)
@@ -94,16 +91,6 @@ class HTTPClient : Closeable {
             var request: HttpsURLConnection? = null
             var status = 0
             try {
-                if (endpoint.pinnedAddress != null) {
-                    val parsed = URL(endpoint.url)
-                    val path = parsed.path + (parsed.query?.let { "?$it" } ?: "")
-                    val response = CdnPinnedClient.get(parsed.host, endpoint.pinnedAddress, path, null,
-                        timeoutMs.coerceIn(1, Int.MAX_VALUE.toLong()).toInt(), SUBSCRIPTION_LIMIT)
-                        ?: throw IOException("subscription edge unreachable")
-                    status = response.status
-                    requireSubscriptionHttpStatus(status)
-                    return response.body
-                }
                 if (endpoint.viaTunnelProxy) {
                     // Through the live tunnel: the mixed inbound dials wapmixx.ru out of the
                     // exit node, where the direct path is not blocked. Short timeouts — a
@@ -191,18 +178,13 @@ suspend fun httpFetchSubscription(url: String, timeoutMs: Long = 15_000): Subscr
 }
 
 /**
- * How long httpFetchSubscription waits for the detached fetch. The old formula
- * (timeoutMs * 2 with a CDN fallback) only ever covered ~2 attempts of a 7-endpoint chain —
- * and now the chain starts with a proxy attempt that can itself take up to 2 x
- * PROXY_TIMEOUT_MS (3 s connect + 3 s read). The budget is sized for the worst case the
- * chain can still need: proxy (6 s) + the direct and CDN attempts the old budget already
- * covered. The proxy must not eat that budget. Without a proxy attempt the old formula is
- * unchanged — including foreign URLs, where the proxy is never attempted.
+ * How long httpFetchSubscription waits for the detached fetch. With the CDN stack retired
+ * (2026-12-12), canonical subscriptions try the tunnel proxy (when up: 3 s connect + 3 s read)
+ * and then the direct panel URL. Foreign URLs keep their plain timeout.
  */
 internal fun subscriptionWaitMs(url: String, timeoutMs: Long): Long {
-    val hasFallback = MaestroSub.cdnFallbackUrl(url) != null
-    val waitMs = if (hasFallback) timeoutMs * 2 else timeoutMs
-    return if (hasFallback && TunnelFetch.isAvailable) waitMs + 2L * TunnelFetch.PROXY_TIMEOUT_MS else waitMs
+    val isCanonical = MaestroSub.isCanonicalSubscription(url)
+    return if (isCanonical && TunnelFetch.isAvailable) timeoutMs + 2L * TunnelFetch.PROXY_TIMEOUT_MS else timeoutMs
 }
 
 /**
