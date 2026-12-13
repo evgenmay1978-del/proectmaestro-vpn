@@ -55,7 +55,7 @@ internal object SubXhttpRuntime {
 
     private const val FILE_NAME = "subxhttp-nodes.json"
     private const val MAX_BYTES = 256 * 1024
-    private const val IP_TTL_MS = 10 * 60 * 1000L
+    private const val IP_TTL_MS = 30 * 1000L
     private const val RESOLVE_TIMEOUT_MS = 1_500L
     private const val RESOLVE_BUDGET_MS = 4_000L
     private const val DELAY_TARGET_HOST = "api.ipify.org"
@@ -172,15 +172,24 @@ internal object SubXhttpRuntime {
         ).toURL().toString()
     }.getOrNull()
 
-    /** Re-fetch the manifest; a failure keeps the previous one (never disturbs a live tunnel). */
+    /** Re-fetch the manifest; a network failure keeps the previous one, while 402/404/410 revokes it. */
     suspend fun refresh(subscriptionUrl: String): Boolean {
         if (!UpdateProfileWork.isTrustedSubUrl(subscriptionUrl)) return false
         val url = manifestUrl(subscriptionUrl) ?: return false
         val fetch = httpFetchSubscription(url, 6_000)
+        if (fetch is SubscriptionFetch.HttpError && fetch.status in listOf(402, 404, 410)) {
+            clearManifest()
+            SubXhttpProcess.stop()
+            return false
+        }
         val body = (fetch as? SubscriptionFetch.Ok)?.body ?: return false
         if (body.length > MAX_BYTES) return false
         val parsed = runCatching { parse(body) }.getOrNull() ?: return false
-        if (parsed.isEmpty()) return false
+        if (parsed.isEmpty()) {
+            clearManifest()
+            SubXhttpProcess.stop()
+            return true
+        }
         runCatching {
             val file = file()
             val tmp = File(file.parentFile, file.name + ".tmp")
@@ -485,7 +494,7 @@ internal object SubXhttpRuntime {
                     put("listen", "127.0.0.1")
                     put("port", port)
                     put("protocol", "socks")
-                    put("settings", buildJsonObject { put("udp", false) })
+                    put("settings", buildJsonObject { put("udp", true); put("ip", "127.0.0.1") })
                 })
             })
             put("outbounds", buildJsonArray { add(outbound) })
@@ -512,7 +521,7 @@ internal object SubXhttpRuntime {
                         put("listen", "127.0.0.1")
                         put("port", port)
                         put("protocol", "socks")
-                        put("settings", buildJsonObject { put("udp", false) })
+                        put("settings", buildJsonObject { put("udp", true); put("ip", "127.0.0.1") })
                     })
                 }
             })
@@ -647,6 +656,13 @@ internal object SubXhttpRuntime {
             "auto +" + missing.size + " xhttp outbounds, own removed=" + (rawMembers.size - members.size),
         )
         return JsonObject(root + ("outbounds" to JsonArray(patched)))
+    }
+
+    private fun clearManifest() {
+        runCatching { file().delete() }
+        cached = emptyList()
+        resolvedAt = 0L
+        resolvedIps = emptyList()
     }
 
     /** Test/DI hook: drop the in-memory copy after the manifest file was replaced. */
