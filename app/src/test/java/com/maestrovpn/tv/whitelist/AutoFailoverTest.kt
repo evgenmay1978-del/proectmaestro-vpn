@@ -42,17 +42,54 @@ class AutoFailoverTest {
     }
 
     @Test
+    fun extractsOutboundTagFromDialError() {
+        assertEquals(
+            "WL · OasisNet · 🇫🇷 Франция",
+            AutoFailover.extractFailedTag(
+                "connection: open connection to 34.107.238.235:443 using outbound/vless[WL · OasisNet · 🇫🇷 Франция]: dial tcp 85.193.90.232:443: connect: connection refused",
+            ),
+        )
+        assertNull(AutoFailover.extractFailedTag("outbound/urltest[auto]: dial tcp 1.2.3.4:443: i/o timeout"))
+    }
+
+    @Test
+    fun immediateFallbackPicksFastestHealthyNodeAndSkipsFailed() {
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "auto",
+            autoSelected = "WL · OasisNet · 🇫🇷 Франция",
+            selectMembers = setOf("auto", "Автовыбор", "WL · OasisNet · 🇫🇷 Франция", "WL · 🇵🇱 Оркан", "🇩🇪 Akonit"),
+            autoCandidates = listOf(
+                "WL · OasisNet · 🇫🇷 Франция" to 120,
+                "🇩🇪 Akonit" to 196,
+                "WL · 🇵🇱 Оркан" to 154,
+            ),
+        )
+        assertEquals("WL · 🇵🇱 Оркан", AutoFailover.pickImmediateFallback("WL · OasisNet · 🇫🇷 Франция", 10_000L))
+        // If Оркан also fails within 60 s, next pick skips both and picks Akonit.
+        assertEquals("🇩🇪 Akonit", AutoFailover.pickImmediateFallback("WL · 🇵🇱 Оркан", 15_000L))
+    }
+
+    @Test
+    fun immediateFallbackRespectsManualUserSelection() {
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "WL · 🇵🇱 Оркан",
+            autoSelected = "WL · OasisNet · 🇫🇷 Франция",
+            selectMembers = setOf("auto", "WL · 🇵🇱 Оркан", "🇩🇪 Akonit"),
+            autoCandidates = listOf("🇩🇪 Akonit" to 196),
+        )
+        assertNull(AutoFailover.pickImmediateFallback("WL · 🇵🇱 Оркан", 10_000L))
+    }
+
+    @Test
     fun triggersAfterThreeErrorsInWindowAndRespectsCooldown() {
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(1_000L))
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(3_000L))
         assertTrue(AutoFailover.recordErrorAndShouldTrigger(5_000L))
 
-        // Inside 30s cooldown: must not flap.
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(10_000L))
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(11_000L))
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(12_000L))
 
-        // After cooldown (5_000 + 30_000 = 35_000): fresh burst triggers again.
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(36_000L))
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(37_000L))
         assertTrue(AutoFailover.recordErrorAndShouldTrigger(38_000L))
@@ -62,7 +99,6 @@ class AutoFailoverTest {
     fun staleErrorsOutsideWindowDoNotAccumulate() {
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(1_000L))
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(2_000L))
-        // 15s later -> previous two expired.
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(17_000L))
         assertFalse(AutoFailover.recordErrorAndShouldTrigger(18_000L))
         assertTrue(AutoFailover.recordErrorAndShouldTrigger(19_000L))

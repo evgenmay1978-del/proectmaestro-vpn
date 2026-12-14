@@ -295,17 +295,29 @@ internal object EngineDiag {
     internal fun onGroups(groups: MutableList<OutboundGroup>) {
         runCatching {
             val text = StringBuilder()
+            var selectSelected: String? = null
+            var autoSelected: String? = null
+            val selectMembers = HashSet<String>()
+            val autoCandidates = ArrayList<Pair<String, Int>>()
             for (group in groups) {
-                text.append(group.tag).append('(').append(group.type).append(")->").append(group.selected).append('[')
+                val tag = group.tag
+                if (tag == "select") selectSelected = group.selected
+                if (tag == "auto") autoSelected = group.selected
+                text.append(tag).append('(').append(group.type).append(")->").append(group.selected).append('[')
                 val items = group.items
                 var count = 0
-                while (items.hasNext() && count < 24) {
+                while (items.hasNext()) {
                     val item = items.next()
-                    text.append(item.tag).append(':').append(item.urlTestDelay).append(' ')
+                    if (tag == "select") selectMembers.add(item.tag)
+                    if (tag == "auto" && item.urlTestDelay > 0) autoCandidates.add(item.tag to item.urlTestDelay)
+                    if (count < 24) {
+                        text.append(item.tag).append(':').append(item.urlTestDelay).append(' ')
+                    }
                     count++
                 }
                 text.append("] ")
             }
+            AutoFailover.onGroupsUpdated(selectSelected, autoSelected, selectMembers, autoCandidates)
             val rendered = text.toString().trim()
             if (rendered.isNotEmpty() && rendered != lastGroups) {
                 lastGroups = rendered
