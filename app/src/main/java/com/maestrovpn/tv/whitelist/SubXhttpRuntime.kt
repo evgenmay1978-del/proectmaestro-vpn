@@ -58,8 +58,9 @@ internal object SubXhttpRuntime {
     private const val IP_TTL_MS = 30 * 1000L
     private const val RESOLVE_TIMEOUT_MS = 1_500L
     private const val RESOLVE_BUDGET_MS = 4_000L
-    private const val DELAY_TARGET_HOST = "api.ipify.org"
+    private const val DELAY_TARGET_HOST = "cp.cloudflare.com"
     private const val DELAY_TARGET_PORT = 443
+    private const val DELAY_HTTP_PORT = 80
     private const val DELAY_TTL_MS = 5 * 60 * 1000L
     private const val RETRY_TTL_MS = 30 * 1000L
     private const val IDLE_PROBE_TIMEOUT_MS = 2_000
@@ -445,11 +446,16 @@ internal object SubXhttpRuntime {
         return socket
     }
 
+    /**
+     * Real end-to-end HTTP HEAD latency through the local Xray SOCKS5 port.
+     * Measuring only the SOCKS5 CONNECT reply reported 0-1 ms even for broken REALITY nodes,
+     * because Xray acknowledges SOCKS5 locally before completing the upstream handshake.
+     */
     private fun measure(port: Int): Long? = runCatching {
         val started = SystemClock.elapsedRealtime()
         Socket().use { socket ->
             socket.connect(InetSocketAddress("127.0.0.1", port), 2_000)
-            socket.soTimeout = 5_000
+            socket.soTimeout = 4_000
             val out = socket.getOutputStream()
             val input = socket.getInputStream()
             out.write(byteArrayOf(5, 1, 0))
@@ -457,15 +463,31 @@ internal object SubXhttpRuntime {
             val greeting = ByteArray(2)
             readFully(input, greeting)
             if (greeting[0].toInt() != 5 || greeting[1].toInt() != 0) return null
-            val host = DELAY_TARGET_HOST.toByteArray()
+            val host = DELAY_TARGET_HOST.toByteArray(Charsets.US_ASCII)
             val request = byteArrayOf(5, 1, 0, 3, host.size.toByte()) + host +
-                byteArrayOf(0, 1, (DELAY_TARGET_PORT shr 8).toByte(), (DELAY_TARGET_PORT and 0xff).toByte())
+                byteArrayOf((DELAY_HTTP_PORT shr 8).toByte(), (DELAY_HTTP_PORT and 0xff).toByte())
             out.write(request)
             out.flush()
             val reply = ByteArray(4)
             readFully(input, reply)
             if (reply[1].toInt() != 0) return null
-            SystemClock.elapsedRealtime() - started
+            when (reply[3].toInt() and 0xff) {
+                1 -> readFully(input, ByteArray(6))
+                3 -> {
+                    val len = input.read()
+                    if (len < 0) return null
+                    readFully(input, ByteArray(len + 2))
+                }
+                4 -> readFully(input, ByteArray(18))
+                else -> return null
+            }
+            val httpReq = "HEAD /generate_204 HTTP/1.1\r\nHost: $DELAY_TARGET_HOST\r\nConnection: close\r\n\r\n"
+            out.write(httpReq.toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val head = ByteArray(7)
+            readFully(input, head)
+            if (String(head, Charsets.US_ASCII) != "HTTP/1.") return null
+            (SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
         }
     }.getOrNull()
 

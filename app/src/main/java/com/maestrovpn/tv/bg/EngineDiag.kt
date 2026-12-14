@@ -11,6 +11,7 @@ import android.os.PowerManager
 import com.maestrovpn.tv.Application
 import com.maestrovpn.tv.BuildConfig
 import com.maestrovpn.tv.utils.CommandClient
+import com.maestrovpn.tv.whitelist.AutoFailover
 import com.maestrovpn.tv.whitelist.TunStack
 import io.nekohasekai.libbox.ConnectionEvents
 import io.nekohasekai.libbox.LogEntry
@@ -249,6 +250,7 @@ internal object EngineDiag {
     }
 
     fun detach(reason: String) {
+        AutoFailover.reset()
         if (!attached) return
         attached = false
         runCatching { sampler?.cancel() }
@@ -353,6 +355,7 @@ internal object EngineDiag {
                     EngineDiag.inboundUdp++
                 }
                 if (text.contains("inbound DNS packet") || text.contains("inbound packet DNS")) EngineDiag.inboundDns++
+                AutoFailover.onEngineLog(entry.level, text)
                 EngineDiag.log("eng", "lvl=" + entry.level + " " + text)
             }
         }

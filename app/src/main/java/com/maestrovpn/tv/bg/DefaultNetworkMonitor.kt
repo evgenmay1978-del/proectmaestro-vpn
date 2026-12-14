@@ -4,6 +4,7 @@ import android.net.Network
 import android.os.Build
 import io.nekohasekai.libbox.InterfaceUpdateListener
 import com.maestrovpn.tv.Application
+import com.maestrovpn.tv.whitelist.AutoFailover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,12 +63,14 @@ object DefaultNetworkMonitor {
      */
     private fun tryPushInterface(listener: InterfaceUpdateListener, network: Network): Boolean {
         val linkProperties = Application.connectivity.getLinkProperties(network) ?: return false
+        val interfaceName = linkProperties.interfaceName ?: return false
         val interfaceIndex = try {
-            NetworkInterface.getByName(linkProperties.interfaceName).index
+            NetworkInterface.getByName(interfaceName).index
         } catch (e: Exception) {
             return false
         }
-        listener.updateDefaultInterface(linkProperties.interfaceName, interfaceIndex, false, false)
+        listener.updateDefaultInterface(interfaceName, interfaceIndex, false, false)
+        AutoFailover.onInterfaceChanged(interfaceName)
         return true
     }
 
