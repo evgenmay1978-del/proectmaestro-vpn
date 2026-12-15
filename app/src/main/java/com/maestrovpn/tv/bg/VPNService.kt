@@ -21,6 +21,33 @@ class VPNService :
     VpnService(),
     PlatformInterfaceWrapper {
     companion object {
+        private val DEFAULT_RU_BYPASS_PACKAGES = listOf(
+            // MAX мессенджер (VK MAX)
+            "ru.oneme.app",
+            // Госуслуги
+            "ru.rostel", "ru.gosuslugi.pos", "ru.gosuslugi.culture", "ru.gosuslugi.auto",
+            // Банки и платёжки (проверяют TRANSPORT_VPN / СБП / Mir Pay)
+            "ru.sberbankmobile", "ru.sberbankmobile_alpha", "ru.sberbank.spasibo",
+            "com.idamob.tinkoff.android", "ru.alfabank.mobile.android",
+            "ru.vtb24.mobilebanking.android", "ru.gazprombank.android.mobilebank.app",
+            "ru.raiffeisennews", "ru.ozon.fintech.finance", "ru.yandex.money",
+            "ru.nspk.mirpay", "ru.nspk.sbpay", "ru.sovcomcard.halva.v1",
+            "ru.psbank.mobile", "ru.rshb.dbo", "ru.mts.money",
+            // Маркетплейсы / Классифайды / Доставка
+            "ru.ozon.app.android", "com.wildberries.ru", "com.avito.android",
+            "com.octopod.russianpost.client.android", "com.cdek.app",
+            // Яндекс / Кинопоиск / 2ГИС
+            "ru.yandex.searchplugin", "ru.yandex.taxi", "ru.yandex.yandexmaps",
+            "ru.yandex.yandexnavi", "ru.yandex.music", "ru.kinopoisk",
+            "ru.yandex.mail", "ru.yandex.disk", "ru.beru.android", "ru.eda.yandex",
+            "ru.dublgis.dgismobile",
+            // VK / OK / Mail / Rutube
+            "com.vkontakte.android", "com.vk.im", "com.vk.vkvideo",
+            "ru.ok.android", "ru.mail.mailapp", "ru.rutube.app",
+            // Операторы связи
+            "ru.mts.mymts", "ru.beeline.services", "ru.megafon.mlk", "ru.tele2.mytele2",
+        )
+
         private const val TAG = "VPNService"
 
         /**
@@ -177,12 +204,14 @@ class VPNService :
                 }
             }
 
+            var hasAllowed = false
             val includePackage = options.includePackage
             if (includePackage.hasNext()) {
                 while (includePackage.hasNext()) {
                     try {
                         val nextPackage = includePackage.next()
                         builder.addAllowedApplication(nextPackage)
+                        hasAllowed = true
                         includeNames.append(nextPackage).append(' ')
                         Log.d("VPNService", "addAllowedApplication: $nextPackage")
                     } catch (e: NameNotFoundException) {
@@ -191,16 +220,33 @@ class VPNService :
                 }
             }
 
-            val excludePackage = options.excludePackage
-            if (excludePackage.hasNext()) {
-                while (excludePackage.hasNext()) {
-                    try {
+            // Android VpnService.Builder forbids mixing addAllowedApplication and
+            // addDisallowedApplication ("addAllowedApplication already called").
+            // Apply excludePackage and default RU app bypass ONLY when include mode is not active.
+            if (!hasAllowed) {
+                val excluded = HashSet<String>()
+                val excludePackage = options.excludePackage
+                if (excludePackage.hasNext()) {
+                    while (excludePackage.hasNext()) {
                         val nextPackage = excludePackage.next()
-                        builder.addDisallowedApplication(nextPackage)
-                        excludeNames.append(nextPackage).append(' ')
-                        Log.d("VPNService", "addDisallowedApplication: $nextPackage")
-                    } catch (e: NameNotFoundException) {
-                        Log.e("VPNService", "addDisallowedApplication failed", e)
+                        if (!excluded.add(nextPackage)) continue
+                        try {
+                            builder.addDisallowedApplication(nextPackage)
+                            excludeNames.append(nextPackage).append(' ')
+                            Log.d("VPNService", "addDisallowedApplication: $nextPackage")
+                        } catch (e: NameNotFoundException) {
+                            Log.e("VPNService", "addDisallowedApplication failed", e)
+                        }
+                    }
+                }
+                for (pkg in DEFAULT_RU_BYPASS_PACKAGES) {
+                    if (!excluded.add(pkg)) continue
+                    try {
+                        builder.addDisallowedApplication(pkg)
+                        excludeNames.append(pkg).append(' ')
+                        Log.d("VPNService", "addDisallowedApplication(ru-default): $pkg")
+                    } catch (_: NameNotFoundException) {
+                        // App not installed on this device — skip silently.
                     }
                 }
             }
