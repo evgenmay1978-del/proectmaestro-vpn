@@ -1,0 +1,43 @@
+{
+  "log": {"loglevel": "warning", "access": "none"},
+  "inbounds": [
+    {"tag": "socks-20805", "listen": "127.0.0.1", "port": 20805, "protocol": "socks", "settings": {"udp": true, "ip": "127.0.0.1"}},
+    {"tag": "socks-20806", "listen": "127.0.0.1", "port": 20806, "protocol": "socks", "settings": {"udp": true, "ip": "127.0.0.1"}},
+    {"tag": "socks-20807", "listen": "127.0.0.1", "port": 20807, "protocol": "socks", "settings": {"udp": true, "ip": "127.0.0.1"}},
+    {"tag": "socks-20808", "listen": "127.0.0.1", "port": 20808, "protocol": "socks", "settings": {"udp": true, "ip": "127.0.0.1"}}
+  ],
+  "outbounds": [
+    {
+      "tag": "node-20805",
+      "protocol": "vless",
+      "settings": {"vnext": [{"address": "203.0.113.10", "port": 443, "users": [{"id": "11111111-1111-1111-1111-111111111111", "encryption": "none"}]}]},
+      "streamSettings": {"network": "xhttp", "security": "reality", "xhttpSettings": {"path": "/test", "mode": "auto"}, "realitySettings": {"serverName": "www.cloudflare.com", "fingerprint": "chrome", "publicKey": "4vp-gUBILwT5wG3iAn4uBDTd-pvrvis9_Nc2R9rIpR8", "shortId": "b83d8ff4"}}
+    },
+    {
+      "tag": "node-20806",
+      "protocol": "vless",
+      "settings": {"vnext": [{"address": "203.0.113.11", "port": 443, "users": [{"id": "11111111-1111-1111-1111-111111111111", "encryption": "none", "flow": "xtls-rprx-vision"}]}]},
+      "streamSettings": {"network": "tcp", "security": "reality", "realitySettings": {"serverName": "www.cloudflare.com", "fingerprint": "firefox", "publicKey": "4vp-gUBILwT5wG3iAn4uBDTd-pvrvis9_Nc2R9rIpR8", "shortId": "b83d8ff4"}}
+    },
+    {
+      "tag": "node-20807",
+      "protocol": "vless",
+      "settings": {"vnext": [{"address": "203.0.113.12", "port": 443, "users": [{"id": "11111111-1111-1111-1111-111111111111", "encryption": "none"}]}]},
+      "streamSettings": {"network": "grpc", "security": "reality", "grpcSettings": {"serviceName": "grpc"}, "realitySettings": {"serverName": "www.cloudflare.com", "fingerprint": "chrome", "publicKey": "4vp-gUBILwT5wG3iAn4uBDTd-pvrvis9_Nc2R9rIpR8", "shortId": "b83d8ff4"}}
+    },
+    {
+      "tag": "node-20808",
+      "protocol": "vless",
+      "settings": {"vnext": [{"address": "203.0.113.13", "port": 443, "users": [{"id": "11111111-1111-1111-1111-111111111111", "encryption": "none"}]}]},
+      "streamSettings": {"network": "xhttp", "security": "tls", "xhttpSettings": {"path": "/cdn", "mode": "auto"}, "tlsSettings": {"serverName": "example.com", "fingerprint": "chrome"}}
+    }
+  ],
+  "routing": {
+    "rules": [
+      {"type": "field", "inboundTag": ["socks-20805"], "outboundTag": "node-20805"},
+      {"type": "field", "inboundTag": ["socks-20806"], "outboundTag": "node-20806"},
+      {"type": "field", "inboundTag": ["socks-20807"], "outboundTag": "node-20807"},
+      {"type": "field", "inboundTag": ["socks-20808"], "outboundTag": "node-20808"}
+    ]
+  }
+}
