@@ -14,7 +14,7 @@ import java.util.Locale
 internal data class ServerLabel(val flag: String, val name: String, val detail: String)
 
 /** Provider and service prefixes the panel and the S1 shim put in front of a server name. */
-private val SERVICE_PREFIXES = listOf("БС/Yandex ", "JFL · ", "WL · ")
+private val SERVICE_PREFIXES = listOf("БС/Yandex ", "JFL · ", "WL · ", "Barev · ", "OasisNet · ")
 
 /** The last « · » part of a tag that names a transport rather than the server. */
 private val TRANSPORT_SUFFIX = Regex(
@@ -198,7 +198,13 @@ internal fun serverLabel(tag: String?, type: String? = null, subXhttp: Boolean =
             tagTransport = clean.replace("MaestroVPN", " ", ignoreCase = true)
                 .split(' ').filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
         }
-        // «🇫🇮 Akonit · Финляндия»: the first part is the provider brand, the rest is the place.
+        // «🇫🇮 Akonit · Финляндия» or «🇩🇪 · Wi-Fi · Германия #1»: when a flag is present,
+        // the canonical country wins so all nodes of one country stay consistent; without a flag,
+        // drop the provider brand prefix.
+        subXhttp && flag.isNotEmpty() -> {
+            val resolved = displayNameFromFlag(clean, flag)
+            name = resolved ?: if (parts.size >= 2) parts.drop(1).joinToString(" · ") else parts.joinToString(" · ")
+        }
         subXhttp && parts.size >= 2 -> name = parts.drop(1).joinToString(" · ")
         // «🇩🇪 Яук – Германия»: the panel prefixes the country with a provider brand
         // ("Яук", "Раю", "Вьюга") joined by " – " / " - " / " · ". The flag is the country:

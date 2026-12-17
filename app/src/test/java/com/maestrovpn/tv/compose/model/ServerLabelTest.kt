@@ -28,6 +28,18 @@ class ServerLabelTest {
             ServerLabel("🇫🇮", "Финляндия", "VLESS · XHTTP"),
             serverLabel("🇫🇮 ⚡️Вьюга - Финляндия", null, subXhttp = true),
         )
+        assertEquals(
+            ServerLabel("🇸🇪", "Швеция", "VLESS · XHTTP"),
+            serverLabel("🇸🇪 · WiFi · (SE + Torrent)", null, subXhttp = true),
+        )
+        assertEquals(
+            ServerLabel("🇸🇪", "Швеция", "VLESS"),
+            serverLabel("Barev · 🇸🇪 💎├ Sweden 🫎", "vless"),
+        )
+        assertEquals(
+            ServerLabel("🇩🇪", "Германия", "VLESS"),
+            serverLabel("OasisNet · 🇩🇪 Германия", "vless"),
+        )
     }
 
     @Test fun ourNodesKeepTheirCountryWithoutRepeatingItInTheTransport() {

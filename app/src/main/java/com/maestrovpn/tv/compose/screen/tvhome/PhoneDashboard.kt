@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,8 +152,9 @@ internal fun PhoneDashboard(
         if (!connected) connectStartedAt = null
     }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(connected) {
-        if (!connected) return@LaunchedEffect
+    LaunchedEffect(connected, page) {
+        if (!connected || page != "home") return@LaunchedEffect
+        nowMs = System.currentTimeMillis()
         while (true) {
             delay(1_000)
             nowMs = System.currentTimeMillis()
@@ -204,14 +206,13 @@ internal fun PhoneDashboard(
             // from one tab into the next; per-page states are remembered
             // unconditionally — never inside a when()).
             val homeScroll = rememberScrollState()
-            val serversScroll = rememberScrollState()
+            val serversListState = rememberLazyListState()
             val accountScroll = rememberScrollState()
             val cdnScroll = rememberScrollState()
             val deviceScroll = rememberScrollState()
             val updateScroll = rememberScrollState()
             val settingsScroll = rememberScrollState()
             val scrollState = when (page) {
-                "servers" -> serversScroll
                 "account" -> accountScroll
                 "cdn" -> cdnScroll
                 "device" -> deviceScroll
@@ -220,7 +221,26 @@ internal fun PhoneDashboard(
                 else -> homeScroll
             }
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(
+                if (page == "servers") {
+                    PhoneServersPage(
+                        tags = if (showCdnServers) cdnTags else ordinary,
+                        ordinary = ordinary,
+                        jflTags = jflTags,
+                        selected = selected,
+                        showCdnServers = showCdnServers,
+                        hasSubProfile = hasSubProfile,
+                        cellular = cdnView.cellular,
+                        runtimeLabels = cdnView.labels,
+                        delays = delays,
+                        types = types,
+                        listState = serversListState,
+                        onToggleCdn = { showCdnServers = it },
+                        onSelectProtocol = onSelectProtocol,
+                        onOpenJflPicker = { jflPicker = true },
+                        onRefresh = { refreshAccount() },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                } else Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = side)
                         .verticalScroll(scrollState)
                         .padding(bottom = 10.dp),
@@ -399,132 +419,6 @@ internal fun PhoneDashboard(
                                 )
                                 DarkButton("Купить ГБ", { openBot() }, Modifier.weight(1f))
                             }
-                        }
-                        "servers" -> {
-                            DarkScreenTitle("Серверы")
-                            DarkScreenSubtitle("Отсортированы по задержке. Цвет — быстрый способ понять, куда подключаться.")
-                            DarkSegmented(
-                                options = listOf("Обычный VPN", "CDN"),
-                                selectedIndex = if (showCdnServers) 1 else 0,
-                                onSelect = { index -> showCdnServers = index == 1 },
-                            )
-                            val tags = if (showCdnServers) cdnTags else ordinary
-                            LaunchedEffect(tags) {
-                                // Keep filling the latency column while the list is open: the first
-                                // pass only covers a batch, and a failed probe is retried in 30 s.
-                                while (true) {
-                                    SubXhttpRuntime.refreshDelays(tags)
-                                    delay(3_000)
-                                }
-                            }
-                            if (tags.isEmpty()) {
-                                Box(
-                                    Modifier.fillMaxWidth().darkCard().padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        if (!hasSubProfile) "Войдите в аккаунт, чтобы загрузить серверы"
-                                        else if (showCdnServers && !cdnView.cellular) "Для CDN включите мобильную сеть"
-                                        else "Список серверов пока недоступен",
-                                        color = DarkMuted,
-                                        fontSize = 13.5.sp,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
-                            }
-                            val autoSelected = selected == null || selected == "auto" || selected == "urltest" || selected == "select"
-                            if (!showCdnServers) {
-                                // «Автовыбор» — как в прототипе, с лучшим сервером по текущей задержке.
-                                val bestTag = ordinary.minByOrNull { delays[it] ?: Int.MAX_VALUE }
-                                val bestServer = bestTag?.let { phoneServer(it, cdnView.labels[it], types[it]) }
-                                val bestPing = bestTag?.let { delays[it] }
-                                Row(
-                                    Modifier.fillMaxWidth().approvedMobilePanel(selected = autoSelected)
-                                        .heightIn(min = 58.dp)
-                                        .clickable(role = Role.RadioButton) {
-                                            val choice = ordinary.firstOrNull { it == "auto" || it == "urltest" }
-                                                ?: ordinary.firstOrNull { !OwnServers.isOwnTag(it) }
-                                                ?: ordinary.firstOrNull()
-                                            if (choice != null) onSelectProtocol(choice)
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    DarkIconTile(Icons.Default.Public)
-                                    Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
-                                        Text(
-                                            "Автовыбор сервера",
-                                            color = DarkText,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            if (bestServer != null && bestPing != null) {
-                                                "Сейчас лучший: ${bestServer.name} · $bestPing мс"
-                                            } else {
-                                                "Подберёт самый быстрый автоматически"
-                                            },
-                                            color = DarkMuted,
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Icon(
-                                        if (autoSelected) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
-                                        null,
-                                        tint = if (autoSelected) DarkGreen else DarkGoldLight,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                            if (!showCdnServers && jflTags.isNotEmpty()) {
-                                PhoneServerRow(
-                                    server = PhoneServer(
-                                        // The folded row has no country: the globe badge, like every
-                                        // other server row without a flag.
-                                        flag = "",
-                                        name = "JFL",
-                                        detail = jflTags.size.toString() + " " + jflServerWord(jflTags.size),
-                                    ),
-                                    active = isJflServerTag(selected),
-                                    selectable = true,
-                                ) { jflPicker = true }
-                            }
-                            // Grouped by country (owner, 23.11.2026): rows with a flag go under
-                            // their country name, the rest under «Другие»; fastest first in a group.
-                            val grouped = tags.groupBy { tag ->
-                                val row = phoneServer(tag, cdnView.labels[tag], types[tag])
-                                if (row.flag.isNotEmpty()) row.name else "Другие"
-                            }
-                            grouped.entries.sortedWith(compareBy({ it.key == "Другие" }, { it.key })).forEach { (group, groupTags) ->
-                                DarkGroupLabel(group)
-                                groupTags.sortedBy { delays[it] ?: Int.MAX_VALUE }.forEach { tag ->
-                                    PhoneServerRow(
-                                        server = phoneServer(tag, cdnView.labels[tag], types[tag]),
-                                        active = selected == tag,
-                                        selectable = true,
-                                        ping = delays[tag],
-                                        tag = tag,
-                                    ) { onSelectProtocol(tag) }
-                                }
-                            }
-                            if (showCdnServers) {
-                                Text(
-                                    "CDN работает в мобильной сети. Для Wi-Fi выберите обычный VPN.",
-                                    color = DarkFaint,
-                                    fontSize = 12.5.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                )
-                            }
-                            DarkButton(
-                                "Обновить список",
-                                { refreshAccount() },
-                                Modifier.fillMaxWidth(),
-                                icon = Icons.Default.Refresh,
-                            )
                         }
                         "account" -> {
                             DarkScreenTitle("Моя подписка")
@@ -1056,7 +950,7 @@ internal fun PhoneDashboard(
     }
 }
 
-private data class PhoneServer(val flag: String, val name: String, val detail: String, val icon: ImageVector = Icons.Default.Public)
+internal data class PhoneServer(val flag: String, val name: String, val detail: String, val icon: ImageVector = Icons.Default.Public)
 
 /** Name and subtitle of a server row, for tests. */
 internal fun phoneServerTitle(tag: String?, runtimeLabel: String?): Pair<String, String> =
@@ -1078,11 +972,16 @@ private fun android.content.Context.openTelegramChat(username: String): Boolean 
     return false
 }
 
-private fun phoneServer(tag: String?, runtimeLabel: String?, type: String? = null): PhoneServer {
+internal fun phoneServer(
+    tag: String?,
+    runtimeLabel: String?,
+    type: String? = null,
+    subXhttp: Boolean = SubXhttpRuntime.isSubXhttpTag(tag),
+): PhoneServer {
     // A server that names itself (country flag or provider prefix — JFL, WL, xhttp nodes, our
     // relabeled nodes) gets the same flag/name/transport as on every other screen (ServerLabel).
     if (runtimeLabel == null) {
-        serverLabel(tag, type, SubXhttpRuntime.isSubXhttpTag(tag))?.let { label ->
+        serverLabel(tag, type, subXhttp)?.let { label ->
             return PhoneServer(label.flag, label.name, label.detail)
         }
     }
@@ -1180,7 +1079,7 @@ private fun DarkNotice(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PhoneServerRow(
+internal fun PhoneServerRow(
     server: PhoneServer,
     active: Boolean,
     selectable: Boolean = false,
@@ -1352,7 +1251,7 @@ private fun PhoneJflPicker(
     }
 }
 
-private fun jflServerWord(count: Int): String = when {
+internal fun jflServerWord(count: Int): String = when {
     count % 100 in 11..14 -> "серверов"
     count % 10 == 1 -> "сервер"
     count % 10 in 2..4 -> "сервера"
@@ -1360,7 +1259,7 @@ private fun jflServerWord(count: Int): String = when {
 }
 
 /** Latency colours of the approved prototype: ≤300 мс green, 301–600 amber, >600 red. */
-private fun phonePingColor(delay: Int): Color = when {
+internal fun phonePingColor(delay: Int): Color = when {
     delay <= 300 -> DarkGreen
     delay <= 600 -> DarkAmber
     else -> DarkRed
