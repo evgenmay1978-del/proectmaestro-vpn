@@ -65,9 +65,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,14 +98,10 @@ import com.maestrovpn.tv.compose.premium.DarkBadge
 import com.maestrovpn.tv.compose.premium.DarkBg
 import com.maestrovpn.tv.compose.premium.DarkFaint
 import com.maestrovpn.tv.compose.premium.DarkGold
-import com.maestrovpn.tv.compose.premium.DarkGoldGradient
 import com.maestrovpn.tv.compose.premium.DarkGoldLight
 import com.maestrovpn.tv.compose.premium.DarkGreen
-import com.maestrovpn.tv.compose.premium.DarkLine
-import com.maestrovpn.tv.compose.premium.DarkLineSoft
 import com.maestrovpn.tv.compose.premium.DarkMuted
 import com.maestrovpn.tv.compose.premium.DarkPanel
-import com.maestrovpn.tv.compose.premium.DarkPanel2
 import com.maestrovpn.tv.compose.premium.DarkPanelCorner
 import com.maestrovpn.tv.compose.premium.DarkRed
 import com.maestrovpn.tv.compose.premium.DarkText
@@ -118,14 +116,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val TvFocusBorder = DarkGoldLight
+private val TvBgBrush = Brush.verticalGradient(listOf(Color(0xFF19130C), Color(0xFF0A0806)))
+private val TvHeroBrush = Brush.verticalGradient(listOf(Color(0xFF211A12), Color(0xFF120E09)))
+private val TvCardBrush = Brush.verticalGradient(listOf(Color(0xFF241D14), Color(0xFF15110C)))
+private val TvCardFocusBrush = Brush.verticalGradient(listOf(Color(0xFF302618), Color(0xFF1C160E)))
+private val TvCardSelectedBrush = Brush.verticalGradient(listOf(Color(0xFF183024), Color(0xFF101D17)))
+private val TvBevelBorder = Brush.verticalGradient(listOf(Color(0x52F6DA8A), Color(0x14D9A441)))
+private val TvSelectedBorder = Brush.verticalGradient(listOf(Color(0xCC2FE0A4), Color(0x4D2FE0A4)))
+private val TvFocusBorderBrush = Brush.verticalGradient(listOf(Color(0xFFFFF0B8), DarkGold))
+private val TvGold3DBrush = Brush.verticalGradient(listOf(Color(0xFFFFECA8), Color(0xFFE5B44A), Color(0xFFB5801E)))
+private val TvGoldBezelBrush = Brush.linearGradient(listOf(Color(0xFFFFF0B8), DarkGold, Color(0xFF7A5310)))
+private val TvGreenBezelBrush = Brush.linearGradient(listOf(Color(0xFF8CFFD7), DarkGreen, Color(0xFF137A55)))
+private val TvOrbDishBrush = Brush.verticalGradient(listOf(Color(0xFF0B0906), Color(0xFF221B12)))
+private val TvOrbDishFocusedBrush = Brush.verticalGradient(listOf(Color(0xFF120E09), Color(0xFF2E2417)))
 private val TvGoldButtonText = Color(0xFF2C1E04)
 
 /**
- * Responsive Android TV home in the approved dark-gold mobile design language:
- * flat surfaces (no heavy full-screen radial gradients or per-card vertical gradients that choked
- * 32-bit TV GPUs), clear D-pad focus rings, single status line, no duplicate Auto tiles, and a
- * two-column country-grouped server picker.
+ * Responsive Android TV home in the dark-gold mobile design language with 3D beveled cards,
+ * metallic gold/emerald medallion button, crisp single-line action buttons, and a two-column
+ * country-grouped server picker. Uses cheap linear gradients (no full-screen radial gradients).
  */
 @Composable
 internal fun TvEskizHome(
@@ -202,17 +211,17 @@ internal fun TvEskizHome(
     val allDelays = remember(delays, subDelays) { delays + subDelays }
     val lifetime = daysLeft != null && daysLeft >= 3650
 
-    Box(Modifier.fillMaxSize().background(DarkBg)) {
+    Box(Modifier.fillMaxSize().background(TvBgBrush)) {
         if (!pickerOpen) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 28.dp, vertical = 22.dp),
+                    .padding(horizontal = 28.dp, vertical = 20.dp),
             ) {
                 val compact = maxHeight < 600.dp
-                val gap = if (compact) 8.dp else 12.dp
-                val topRowHeight = if (compact) 58.dp else 66.dp
-                val subRowHeight = if (compact) 42.dp else 48.dp
+                val gap = if (compact) 9.dp else 12.dp
+                val topRowHeight = if (compact) 52.dp else 58.dp
+                val subRowHeight = if (compact) 42.dp else 46.dp
 
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -239,20 +248,20 @@ internal fun TvEskizHome(
                         modifier = Modifier.fillMaxHeight().weight(0.70f),
                         verticalArrangement = Arrangement.spacedBy(gap),
                     ) {
+                        // Top action row: clean single-line buttons (no clipped subtitles or ellipsis).
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             TvPrimaryGoldButton(
-                                label = if (lifetime) "Подписка" else if (hasSubProfile) "Продлить VPN" else "Купить VPN",
+                                label = if (lifetime) "Подписка" else if (hasSubProfile) "Продлить" else "Купить VPN",
                                 icon = MaestroCrown,
                                 onClick = onBuy,
-                                modifier = Modifier.weight(if (lifetime) 0.9f else 1.25f),
+                                modifier = Modifier.weight(1f),
                                 height = topRowHeight,
                             )
                             TvActionButton(
                                 label = "Ввести код",
-                                supporting = "Логин",
                                 icon = Icons.Filled.Code,
                                 onClick = onEnterCode,
                                 modifier = Modifier.weight(1f),
@@ -260,7 +269,6 @@ internal fun TvEskizHome(
                             )
                             TvActionButton(
                                 label = "Приложения",
-                                supporting = "VPN-туннель",
                                 icon = Icons.Filled.Apps,
                                 onClick = onSplitTunnel,
                                 modifier = Modifier.weight(1f),
@@ -268,7 +276,6 @@ internal fun TvEskizHome(
                             )
                             TvActionButton(
                                 label = "Устройства",
-                                supporting = "QR и ссылка",
                                 icon = Icons.Filled.Devices,
                                 onClick = onShareIos,
                                 modifier = Modifier.weight(1f),
@@ -383,12 +390,14 @@ private fun TvHeroPane(
     val activeLine = remember(connected, activeProtocol, activeType, activePing) {
         tvCleanActiveLine(connected, activeProtocol, activeType, activePing)
     }
+    val shape = RoundedCornerShape(22.dp)
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(DarkPanel)
-            .border(1.dp, DarkLineSoft, RoundedCornerShape(20.dp))
+            .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .background(TvHeroBrush, shape)
+            .border(1.dp, TvBevelBorder, shape)
             .padding(horizontal = 18.dp, vertical = if (compact) 14.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
@@ -412,7 +421,7 @@ private fun TvHeroPane(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
             TvConnectButton(connected, onToggleConnect, connectFocus, compact)
 
@@ -444,7 +453,7 @@ private fun TvHeroPane(
                 icon = Icons.Filled.CardGiftcard,
                 onClick = onEnterTrial,
                 modifier = Modifier.fillMaxWidth(),
-                height = 50.dp,
+                height = 48.dp,
             )
         }
     }
@@ -479,20 +488,18 @@ private fun TvConnectButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val outerSize = if (compact) 144.dp else 174.dp
+    val outerSize = if (compact) 148.dp else 178.dp
     val innerSize = outerSize - 18.dp
-    val ringColor = when {
-        focused -> TvFocusBorder
-        connected -> DarkGreen
-        else -> DarkGold
-    }
+    val bezelBrush = if (connected) TvGreenBezelBrush else TvGoldBezelBrush
+    val glowColor = if (connected) DarkGreen else DarkGold
     Box(
         modifier = Modifier
             .size(outerSize)
+            .shadow(if (focused) 18.dp else 10.dp, CircleShape, ambientColor = glowColor, spotColor = glowColor)
             .focusRequester(focusRequester)
             .clip(CircleShape)
-            .background(if (connected) Color(0x182FE0A4) else Color(0x18D9A441))
-            .border(if (focused) 4.dp else 2.dp, ringColor, CircleShape)
+            .background(bezelBrush, CircleShape)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFFFF7D6) else Color(0x66FFFFFF), CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -500,8 +507,8 @@ private fun TvConnectButton(
             modifier = Modifier
                 .size(innerSize)
                 .clip(CircleShape)
-                .background(if (focused) DarkPanel2 else DarkBg)
-                .border(1.dp, if (connected) DarkGreen.copy(alpha = 0.45f) else DarkLine, CircleShape),
+                .background(if (focused) TvOrbDishFocusedBrush else TvOrbDishBrush, CircleShape)
+                .border(1.5.dp, if (connected) Color(0x662FE0A4) else Color(0x55D9A441), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -509,7 +516,7 @@ private fun TvConnectButton(
                     Icons.Filled.PowerSettingsNew,
                     contentDescription = if (connected) "Отключить VPN" else "Подключить VPN",
                     tint = if (connected) DarkGreen else DarkGoldLight,
-                    modifier = Modifier.size(if (compact) 36.dp else 44.dp),
+                    modifier = Modifier.size(if (compact) 38.dp else 46.dp),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -541,12 +548,14 @@ private fun TvAccountCard(login: String?, daysLeft: Int?, expires: String?) {
         else -> "Подписка активна"
     }
     val displayLogin = login?.takeIf { it.isNotBlank() } ?: "Аккаунт"
+    val shape = RoundedCornerShape(DarkPanelCorner)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(DarkPanelCorner))
-            .background(DarkPanel2)
-            .border(1.dp, DarkLineSoft, RoundedCornerShape(DarkPanelCorner))
+            .shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .background(TvCardBrush, shape)
+            .border(1.dp, TvBevelBorder, shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -635,13 +644,14 @@ private fun TvProtocolCard(
             verticalArrangement = Arrangement.Center,
         ) {
             if (model.flag.isNotEmpty()) {
-                CountryFlagBadge(flag = model.flag, icon = model.icon, size = 36.dp)
+                CountryFlagBadge(flag = model.flag, icon = model.icon, size = 38.dp)
             } else {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (selected) Color(0x242FE0A4) else Color(0x1CD9A441)),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) Color(0x282FE0A4) else Color(0x22D9A441))
+                        .border(1.dp, if (selected) Color(0x552FE0A4) else Color(0x44F6DA8A), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -652,7 +662,7 @@ private fun TvProtocolCard(
                     )
                 }
             }
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(10.dp))
             BasicText(
                 model.title,
                 style = LocalTextStyle.current.merge(
@@ -698,7 +708,7 @@ private fun TvPrimaryGoldButton(
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 62.dp,
+    height: Dp = 54.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -706,20 +716,21 @@ private fun TvPrimaryGoldButton(
     Row(
         modifier = modifier
             .height(height)
+            .shadow(if (focused) 14.dp else 8.dp, shape, ambientColor = DarkGold, spotColor = DarkGold)
             .clip(shape)
-            .background(DarkGoldGradient, shape)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else DarkGoldLight, shape)
+            .background(TvGold3DBrush, shape)
+            .border(if (focused) 2.5.dp else 1.dp, if (focused) Color.White else Color(0x88FFF6D0), shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = TvGoldButtonText, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
+        Icon(icon, null, tint = TvGoldButtonText, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             label,
             color = TvGoldButtonText,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -730,47 +741,41 @@ private fun TvPrimaryGoldButton(
 @Composable
 private fun TvActionButton(
     label: String,
-    supporting: String,
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 62.dp,
+    height: Dp = 54.dp,
 ) {
-    val compact = height < 62.dp
     TvSurfaceCard(
         modifier = modifier.height(height),
         onClick = onClick,
         selected = false,
-        contentPadding = if (compact) 10.dp else 12.dp,
+        contentPadding = 10.dp,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
             Box(
                 modifier = Modifier
-                    .size(if (compact) 32.dp else 36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x1CD9A441)),
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x22D9A441))
+                    .border(1.dp, Color(0x38F6DA8A), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, tint = DarkGoldLight, modifier = Modifier.size(19.dp))
+                Icon(icon, null, tint = DarkGoldLight, modifier = Modifier.size(16.dp))
             }
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    label,
-                    color = DarkText,
-                    fontSize = if (compact) 14.sp else 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    supporting,
-                    color = DarkMuted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                color = DarkText,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -782,7 +787,7 @@ private fun TvSmallButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconTint: Color = DarkGoldLight,
-    height: Dp = 46.dp,
+    height: Dp = 44.dp,
 ) {
     TvSurfaceCard(modifier = modifier.height(height), onClick = onClick, contentPadding = 10.dp) {
         Row(
@@ -827,26 +832,37 @@ private fun TvSurfaceCard(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(DarkPanelCorner)
-    val bg = when {
-        focused -> DarkPanel2
-        selected -> DarkPanel2
-        else -> DarkPanel
+    val bgBrush = when {
+        focused -> TvCardFocusBrush
+        selected -> TvCardSelectedBrush
+        else -> TvCardBrush
     }
-    val borderColor = when {
-        focused -> TvFocusBorder
-        selected -> DarkGreen.copy(alpha = 0.72f)
-        else -> DarkLineSoft
+    val borderBrush = when {
+        focused -> TvFocusBorderBrush
+        selected -> TvSelectedBorder
+        else -> TvBevelBorder
     }
     val borderWidth = when {
         focused -> 2.5.dp
         selected -> 1.5.dp
         else -> 1.dp
     }
+    val elevation = when {
+        focused -> 12.dp
+        selected -> 6.dp
+        else -> 4.dp
+    }
+    val shadowColor = when {
+        focused -> DarkGold
+        selected -> DarkGreen
+        else -> Color.Black
+    }
     Box(
         modifier = modifier
+            .shadow(elevation, shape, ambientColor = shadowColor, spotColor = shadowColor)
             .clip(shape)
-            .background(bg, shape)
-            .border(borderWidth, borderColor, shape)
+            .background(bgBrush, shape)
+            .border(borderWidth, borderBrush, shape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -946,7 +962,7 @@ private fun TvCountryServerPicker(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkBg)
+            .background(TvBgBrush)
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = 32.dp, vertical = 24.dp),
     ) {
@@ -974,12 +990,14 @@ private fun TvCountryServerPicker(
             Spacer(Modifier.height(16.dp))
 
             if (groups.isEmpty()) {
+                val emptyShape = RoundedCornerShape(20.dp)
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(DarkPanel)
-                        .border(1.dp, DarkLineSoft, RoundedCornerShape(20.dp)),
+                        .shadow(8.dp, emptyShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .clip(emptyShape)
+                        .background(TvHeroBrush, emptyShape)
+                        .border(1.dp, TvBevelBorder, emptyShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("Список серверов пока недоступен", color = DarkMuted, fontSize = 15.sp)
@@ -1012,13 +1030,15 @@ private fun TvCountryServerPicker(
                         }
                     }
 
+                    val rightShape = RoundedCornerShape(20.dp)
                     Column(
                         modifier = Modifier
                             .weight(0.62f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(DarkPanel)
-                            .border(1.dp, DarkLineSoft, RoundedCornerShape(20.dp))
+                            .shadow(8.dp, rightShape, ambientColor = Color.Black, spotColor = Color.Black)
+                            .clip(rightShape)
+                            .background(TvHeroBrush, rightShape)
+                            .border(1.dp, TvBevelBorder, rightShape)
                             .padding(16.dp),
                     ) {
                         if (activeGroup != null) {
