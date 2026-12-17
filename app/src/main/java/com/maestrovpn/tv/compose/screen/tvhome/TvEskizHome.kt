@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -394,7 +394,6 @@ private fun TvHeroPane(
 
     Column(
         modifier = modifier
-            .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(TvHeroBrush, shape)
             .border(1.dp, TvBevelBorder, shape)
@@ -495,7 +494,6 @@ private fun TvConnectButton(
     Box(
         modifier = Modifier
             .size(outerSize)
-            .shadow(if (focused) 18.dp else 10.dp, CircleShape, ambientColor = glowColor, spotColor = glowColor)
             .focusRequester(focusRequester)
             .clip(CircleShape)
             .background(bezelBrush, CircleShape)
@@ -552,7 +550,6 @@ private fun TvAccountCard(login: String?, daysLeft: Int?, expires: String?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(TvCardBrush, shape)
             .border(1.dp, TvBevelBorder, shape)
@@ -716,7 +713,6 @@ private fun TvPrimaryGoldButton(
     Row(
         modifier = modifier
             .height(height)
-            .shadow(if (focused) 14.dp else 8.dp, shape, ambientColor = DarkGold, spotColor = DarkGold)
             .clip(shape)
             .background(TvGold3DBrush, shape)
             .border(if (focused) 2.5.dp else 1.dp, if (focused) Color.White else Color(0x88FFF6D0), shape)
@@ -828,6 +824,7 @@ private fun TvSurfaceCard(
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = 14.dp,
+    verticalPadding: Dp = contentPadding,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -860,7 +857,6 @@ private fun TvSurfaceCard(
     }
     Box(
         modifier = modifier
-            .shadow(elevation, shape, ambientColor = shadowColor, spotColor = shadowColor)
             .clip(shape)
             .background(bgBrush, shape)
             .border(borderWidth, borderBrush, shape)
@@ -871,7 +867,7 @@ private fun TvSurfaceCard(
                     Modifier
                 },
             )
-            .padding(contentPadding),
+            .padding(horizontal = contentPadding, vertical = verticalPadding),
         contentAlignment = Alignment.CenterStart,
     ) {
         content()
@@ -995,7 +991,6 @@ private fun TvCountryServerPicker(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .shadow(8.dp, emptyShape, ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(emptyShape)
                         .background(TvHeroBrush, emptyShape)
                         .border(1.dp, TvBevelBorder, emptyShape),
@@ -1036,7 +1031,6 @@ private fun TvCountryServerPicker(
                         modifier = Modifier
                             .weight(0.62f)
                             .fillMaxHeight()
-                            .shadow(8.dp, rightShape, ambientColor = Color.Black, spotColor = Color.Black)
                             .clip(rightShape)
                             .background(TvHeroBrush, rightShape)
                             .border(1.dp, TvBevelBorder, rightShape)
@@ -1102,11 +1096,12 @@ private fun TvCountryRow(
     TvSurfaceCard(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .heightIn(min = 66.dp)
             .onFocusChanged { if (it.isFocused) onFocused() },
         selected = group.hasSelected || highlighted,
         onClick = onClick,
         contentPadding = 12.dp,
+        verticalPadding = 8.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CountryFlagBadge(flag = group.flag, icon = Icons.Filled.Public, size = 32.dp)
@@ -1165,11 +1160,12 @@ private fun TvServerEntryRow(
     TvSurfaceCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
+            .heightIn(min = 62.dp)
             .alpha(if (entry.unavailable) 0.48f else 1f),
         selected = selected,
         onClick = onClick,
         contentPadding = 12.dp,
+        verticalPadding = 8.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(

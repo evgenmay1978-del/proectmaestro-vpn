@@ -67,10 +67,10 @@ fun FantasyTextField(
                 if (isTv) {
                     Modifier
                         .clip(tvShape)
-                        .background(Color(0xFF14241F))
+                        .background(Color(0xFF1C160F))
                         .border(
                             width = if (focused) 2.dp else 1.dp,
-                            color = if (focused) Color(0xFFFFC857) else Color(0xFF345347),
+                            color = if (focused) Color(0xFFF6DA8A) else Color(0x44D9A441),
                             shape = tvShape,
                         )
                 } else {
@@ -102,7 +102,7 @@ fun FantasyTextField(
                 if (value.isEmpty() && !placeholder.isNullOrBlank()) {
                     androidx.compose.material3.Text(
                         placeholder,
-                        color = if (isTv) Color(0xFFA8B7AF) else GoldMid.copy(alpha = 0.6f),
+                        color = if (isTv) Color(0xFFAB9F86) else GoldMid.copy(alpha = 0.6f),
                         fontSize = 18.sp,
                     )
                 }

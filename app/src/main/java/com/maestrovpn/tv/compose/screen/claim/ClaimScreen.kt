@@ -100,7 +100,7 @@ fun ClaimScreen(
       Box(
           modifier = Modifier
               .fillMaxSize()
-              .then(if (isTv) Modifier.background(Color(0xFF070909)) else Modifier),
+              .then(if (isTv) Modifier.background(Color(0xFF0D0B08)) else Modifier),
           contentAlignment = Alignment.Center,
       ) {
         if (!isTv) {
@@ -122,8 +122,8 @@ fun ClaimScreen(
                             .widthIn(max = 720.dp)
                             .fillMaxWidth()
                             .clip(shape)
-                            .background(Color(0xFF101313))
-                            .border(1.dp, Color(0xFF353A37), shape)
+                            .background(Color(0xFF17130E))
+                            .border(1.dp, Color(0x44D9A441), shape)
                     } else {
                         Modifier.fillMaxSize()
                     },
@@ -138,10 +138,10 @@ fun ClaimScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 fontFamily = if (isTv) FontFamily.SansSerif else com.maestrovpn.tv.compose.theme.PlayfairFamily,
                 fontWeight = FontWeight.Bold,
-                color = if (isTv) Color(0xFFF3F0E8) else Color(0xFFE8C877),
+                color = Color(0xFFF6DA8A),
             )
             Spacer(Modifier.height(8.dp))
-            Text(text = "Введите код или ваш логин", style = MaterialTheme.typography.bodyMedium, color = if (isTv) Color(0xFFA7AAA3) else MaestroSilver)
+            Text(text = "Введите код или ваш логин", style = MaterialTheme.typography.bodyMedium, color = if (isTv) Color(0xFFAB9F86) else MaestroSilver)
             Spacer(Modifier.height(22.dp))
 
             FantasyTextField(

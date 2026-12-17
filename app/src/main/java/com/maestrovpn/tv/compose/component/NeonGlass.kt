@@ -289,19 +289,19 @@ fun GlossyButton(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(if (isTv) 4.dp else 12.dp, shape, clip = false)
+            .then(if (isTv) Modifier else Modifier.shadow(12.dp, shape, clip = false))
             .then(
                 when {
                     isTv -> Modifier
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xFF1B1F1E), Color(0xFF14261B)),
+                                listOf(Color(0xFF2A2217), Color(0xFF1A140E)),
                             ),
                             shape,
                         )
                         .border(
                             width = if (focused) 3.dp else 1.dp,
-                            color = if (focused) Color(0xFFE6BE76) else Color(0xFF3E684E),
+                            color = if (focused) Color(0xFFF6DA8A) else Color(0x4AD9A441),
                             shape = shape,
                         )
                     // PHONE (wood) → wide bronze plaque frame; TV → the accent-domed gradient + chrome bezel.

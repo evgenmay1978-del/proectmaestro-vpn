@@ -100,10 +100,10 @@ fun FantasyDialog(
                             .clip(tvShape)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color(0xFF171B1A), Color(0xFF101313)),
+                                    listOf(Color(0xFF211A12), Color(0xFF120E09)),
                                 ),
                             )
-                            .border(1.dp, Color(0xFF353A37), tvShape)
+                            .border(1.dp, Color(0x4AD9A441), tvShape)
                     } else {
                         Modifier
                             .widthIn(max = 460.dp)
@@ -124,7 +124,7 @@ fun FantasyDialog(
         ) {
             Text(
                 text = title,
-                color = if (isTv) Color(0xFFF3F0E8) else GoldHi,
+                color = if (isTv) Color(0xFFF6DA8A) else GoldHi,
                 fontFamily = if (isTv) FontFamily.SansSerif else PlayfairFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = if (isTv) 26.sp else 22.sp,

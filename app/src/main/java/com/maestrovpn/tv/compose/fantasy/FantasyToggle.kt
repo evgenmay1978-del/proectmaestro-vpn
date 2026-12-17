@@ -75,19 +75,19 @@ fun FantasyToggle(
                 val cr = CornerRadius(r, r)
                 if (isTv) {
                     drawRoundRect(
-                        color = lerpC(Color(0xFF263A33), Color(0xFF247247), t),
+                        color = lerpC(Color(0xFF38312A), Color(0xFFD9A441), t),
                         cornerRadius = cr,
                         alpha = a,
                     )
                     drawRoundRect(
-                        color = lerpC(Color(0xFF46665A), Color(0xFF49A66E), t),
+                        color = lerpC(Color(0xFF5A4930), Color(0xFFF6DA8A), t),
                         cornerRadius = cr,
                         style = Stroke(width = 1.5.dp.toPx()),
                         alpha = a,
                     )
                     val cx = lerp(r, size.width - r, t)
                     drawCircle(
-                        color = lerpC(Color(0xFFA8B7AF), Color(0xFFF4F4EF), t),
+                        color = lerpC(Color(0xFFCFC6B2), Color(0xFFFFF7E0), t),
                         radius = r - 4.dp.toPx(),
                         center = Offset(cx, r),
                         alpha = a,
@@ -170,8 +170,8 @@ fun FantasySegmented(
             .then(
                 if (isTv) {
                     Modifier
-                        .background(Color(0xFF14241F))
-                        .border(1.dp, Color(0xFF345347), shape)
+                        .background(Color(0xFF17130E))
+                        .border(1.dp, Color(0x3ADBA84A), shape)
                 } else {
                     Modifier
                         .background(Brush.verticalGradient(listOf(Color(0xFF1A120A), Color(0xFF0B0805))))
@@ -203,12 +203,12 @@ fun FantasySegmented(
                     .then(
                         if (isTv) {
                             Modifier
-                                .background(if (sel) Color(0xFF285F40) else Color.Transparent)
+                                .background(if (sel) Color(0xFFD9A441) else Color.Transparent)
                                 .then(
                                     if (focused || sel) {
                                         Modifier.border(
                                             if (focused) 2.dp else 1.dp,
-                                            if (focused) Color(0xFFFFC857) else Color(0xFF4A7964),
+                                            if (focused) Color(0xFFFFF0B8) else Color(0xFFF6DA8A),
                                             segShape,
                                         )
                                     } else {
@@ -235,7 +235,7 @@ fun FantasySegmented(
             ) {
                 Text(
                     label,
-                    color = if (sel) Color.White else if (isTv) Color(0xFFA8B7AF) else GoldMid.copy(alpha = 0.75f),
+                    color = if (sel && isTv) Color(0xFF2C1E04) else if (sel) Color.White else if (isTv) Color(0xFFAB9F86) else GoldMid.copy(alpha = 0.75f),
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
                 )

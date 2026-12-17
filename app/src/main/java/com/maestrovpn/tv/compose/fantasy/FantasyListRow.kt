@@ -60,7 +60,7 @@ fun FantasyListRow(
     icon: ImageVector? = null,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
-    iconTint: Color = NeonGreen,
+    iconTint: Color = Color(0xFFF6DA8A),
     trailing: @Composable (() -> Unit)? = null,
 ) {
     // ТВ-фокус: чёткая рамка-акцент вместо дефолтного ripple/state-layer (белёсая вуаль
@@ -92,10 +92,10 @@ fun FantasyListRow(
                 if (isTv) {
                     Modifier
                         .clip(tvShape)
-                        .background(if (focused) Color(0xFF14261B) else Color(0xFF171B1A))
+                        .background(if (focused) Brush.verticalGradient(listOf(Color(0xFF302618), Color(0xFF1C160E))) else Brush.verticalGradient(listOf(Color(0xFF241D14), Color(0xFF15110C))))
                         .border(
                             width = if (focused) 3.dp else 1.dp,
-                            color = if (focused) Color(0xFFE6BE76) else Color(0xFF353A37),
+                            color = if (focused) Color(0xFFF6DA8A) else Color(0x3ADBA84A),
                             shape = tvShape,
                         )
                 } else {
@@ -117,14 +117,14 @@ fun FantasyListRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                color = if (isTv) Color(0xFFF3F0E8) else Color(0xFFF1EEE6),
+                color = if (isTv) Color(0xFFF7F0DD) else Color(0xFFF1EEE6),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = if (isTv) 17.sp else 16.sp,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
-                    color = if (isTv) Color(0xFFA7AAA3) else GoldMid.copy(alpha = 0.8f),
+                    color = if (isTv) Color(0xFFAB9F86) else GoldMid.copy(alpha = 0.8f),
                     fontSize = if (isTv) 13.sp else 12.5.sp,
                 )
             }
@@ -152,12 +152,12 @@ fun FantasyScreenBackground(
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(Color(0xFF070909))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF19130C), Color(0xFF0A0806))))
                     .drawBehind {
                         drawCircle(
                             brush = Brush.radialGradient(
                                 listOf(
-                                    Color(0xFF51B56E).copy(alpha = 0.09f),
+                                    Color(0xFFD9A441).copy(alpha = 0.05f),
                                     Color(0xFFC9A15E).copy(alpha = 0.025f),
                                     Color.Transparent,
                                 ),

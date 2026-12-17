@@ -168,7 +168,7 @@ private fun ShareBody(
                     if (androidMode) {
                         "Android: отсканируй в MaestroVPN — подключатся все протоколы подписки."
                     } else {
-                        "iPhone: установи Karing из App Store и отсканируй — VLESS + Hysteria2."
+                        "iPhone: установи Karing из App Store и отсканируй QR-код."
                     },
                     textAlign = TextAlign.Center,
                     color = bodyColor,
