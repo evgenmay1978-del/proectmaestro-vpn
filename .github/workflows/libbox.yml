@@ -86,21 +86,20 @@ jobs:
       # The panel keeps emitting those tags for older installs, so the engine must not even
       # try to register the removed protocols: unregistering here makes any stray reference
       # fail at compile time instead of at runtime.
-      - name: Strip naive/anytls from sing-box
+      - name: Strip unused modules (naive/anytls/tailscale/openvpn/openconnect/usbip) from sing-box
         run: |
           set -euo pipefail
-          # 1) sharedTags: drop "with_naive_outbound" — it gates protocol/naive/outbound.go.
-          sed -i 's/"with_utls", "with_naive_outbound"/"with_utls"/' \
+          # 1) sharedTags: drop unused modules (naive_outbound, tailscale, openvpn, openconnect, usbip).
+          #    Keep with_gvisor, with_quic, with_wireguard, with_utls, with_clash_api, badlinkname, tfogo_checklinkname0.
+          sed -i 's/"with_utls", "with_naive_outbound", "with_clash_api", "with_usbip", "with_openvpn", "with_openconnect"/"with_utls", "with_clash_api"/' \
             sing-box/cmd/internal/build_libbox/main.go
+          sed -i '/"with_tailscale"/d' sing-box/cmd/internal/build_libbox/main.go
           # 2) the legacy-variant line no longer filters anything, and its comment follows.
           sed -i 's|// Build legacy variant (SDK 21, no naive outbound)|// Legacy variant: same tag set as the main build|' \
             sing-box/cmd/internal/build_libbox/main.go
           sed -i 's/legacyTags := filterTags(sharedTags, "with_naive_outbound")/legacyTags := sharedTags/' \
             sing-box/cmd/internal/build_libbox/main.go
           # 3) registry.go: unregister naive/anytls inbounds and the anytls outbound.
-          #    registerNaiveOutbound stays: include/naive_outbound_stub.go (tag
-          #    !with_naive_outbound) is now active and fails closed — a stray
-          #    naive-outbound config is rejected, not silently accepted.
           sed -i '/"github.com\/sagernet\/sing-box\/protocol\/naive"/d' sing-box/include/registry.go
           sed -i '/"github.com\/sagernet\/sing-box\/protocol\/anytls"/d' sing-box/include/registry.go
           sed -i '/naive.RegisterInbound(registry)/d' sing-box/include/registry.go
@@ -108,13 +107,13 @@ jobs:
           sed -i '/anytls.RegisterOutbound(registry)/d' sing-box/include/registry.go
           # 4) quic.go: drop the blank naive/quic import (its transport must not compile in).
           sed -i '/_ "github.com\/sagernet\/sing-box\/protocol\/naive\/quic"/d' sing-box/include/quic.go
-          # 5) verification: no naive/anytls reference may survive in the compiled set.
-          #    registerNaiveOutbound is capital-N and does not match the grep — it is the stub.
-          if grep -rnE 'naive|anytls' sing-box/include/registry.go \
+          # 5) verification: none of the stripped modules may survive in the compiled tag set.
+          if grep -rnE 'naive|anytls|with_tailscale|with_openvpn|with_openconnect|with_usbip' sing-box/include/registry.go \
               sing-box/cmd/internal/build_libbox/main.go sing-box/include/quic.go; then
-            echo "::error::naive/anytls still referenced in the compiled set"; exit 1
+            echo "::error::stripped modules still referenced in the compiled set"; exit 1
           fi
-          echo "naive/anytls fully removed from the compiled set"
+          echo "Active sharedTags:"
+          grep -n 'sharedTags' sing-box/cmd/internal/build_libbox/main.go
 
       # Verbatim Makefile targets. lib_install installs gomobile+gobind @v0.1.13
       # into $(go env GOPATH)/bin; build_libbox calls $GOPATH/bin/gomobile directly,
