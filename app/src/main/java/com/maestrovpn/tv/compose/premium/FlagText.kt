@@ -47,6 +47,7 @@ fun flagEmojiOf(text: String): String {
  */
 private fun isDecoration(cp: Int): Boolean =
     cp in 0x1F000..0x1FAFF ||
+        cp in 0x2500..0x257F ||
         cp in 0x2600..0x27BF ||
         cp in 0x2B00..0x2BFF ||
         cp in 0xFE00..0xFE0F ||

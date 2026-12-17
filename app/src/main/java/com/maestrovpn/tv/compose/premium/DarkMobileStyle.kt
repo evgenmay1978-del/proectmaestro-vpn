@@ -75,7 +75,7 @@ internal fun DarkScreenTitle(text: String, modifier: Modifier = Modifier) {
         fontSize = 21.sp,
         lineHeight = 26.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(top = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(top = 8.dp),
     )
 }
 
@@ -87,7 +87,7 @@ internal fun DarkScreenSubtitle(text: String, modifier: Modifier = Modifier) {
         color = DarkMuted,
         fontSize = 13.5.sp,
         lineHeight = 19.sp,
-        modifier = modifier.padding(top = 5.dp),
+        modifier = modifier.fillMaxWidth().padding(top = 2.dp),
     )
 }
 
@@ -100,7 +100,7 @@ internal fun DarkGroupLabel(text: String, modifier: Modifier = Modifier) {
         fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.09.em,
-        modifier = modifier.padding(start = 2.dp, top = 20.dp, bottom = 9.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 2.dp, top = 10.dp, bottom = 2.dp),
     )
 }
 
