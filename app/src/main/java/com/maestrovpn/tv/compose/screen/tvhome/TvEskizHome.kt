@@ -788,10 +788,11 @@ private fun TvSmallButton(
     modifier: Modifier = Modifier,
     iconTint: Color = DarkGoldLight,
     height: Dp = 44.dp,
+    fillWidth: Boolean = true,
 ) {
     TvSurfaceCard(modifier = modifier.height(height), onClick = onClick, contentPadding = 10.dp) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -984,7 +985,7 @@ private fun TvCountryServerPicker(
                         fontSize = 13.sp,
                     )
                 }
-                TvSmallButton("Закрыть", Icons.Filled.Close, onDismiss, height = 44.dp)
+                TvSmallButton("Закрыть", Icons.Filled.Close, onDismiss, height = 44.dp, fillWidth = false)
             }
 
             Spacer(Modifier.height(16.dp))
