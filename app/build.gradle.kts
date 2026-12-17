@@ -168,6 +168,8 @@ android {
         ndk {
             abiFilters += if (emulatorApkBuild) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a")
         }
+        // Strip ~75 unused AndroidX/Material locales while preserving all app languages
+        resourceConfigurations += listOf("ru", "en", "fa", "zh-rCN", "zh-rTW")
     }
 
     signingConfigs {
