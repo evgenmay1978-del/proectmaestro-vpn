@@ -579,8 +579,8 @@ jobs:
           # 24.11.2026: выпущен 1.0.211 = VC 1018900 — тестовый код 1018850 снова ниже
           # установленной версии (эффективный 1018853 < 1018900). Поднят до 1018950
           # (эффективный 1018953) — выше 1.0.211; следующий релиз заменит его сам.
-          VC="1018950"
-          VN="1.0.211-test-r${{ github.run_number }}"
+          VC="1019450"
+          VN="1.0.216-test-r${{ github.run_number }}"
           # version.properties пишет релиз-скрипт как "VERSION_CODE = 1234" (пробелы вокруг =).
           # Старый шаблон ^VERSION_CODE= не совпадал, и тестовый APK собирался с версией релиза.
           sed -i -E "s/^VERSION_CODE[[:space:]]*=.*/VERSION_CODE = ${VC}/" version.properties
@@ -628,8 +628,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app/libs
-          RUN_ID=$(gh run list --workflow=libbox.yml --status=success -L1 \
+          RUN_ID=$(gh run list --workflow=libbox.yml --status=success -b "${{ github.ref_name }}" -L1 \
             --json databaseId -q '.[0].databaseId // empty')
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list --workflow=libbox.yml --status=success -b main -L1 \
+              --json databaseId -q '.[0].databaseId // empty')
+          fi
           [ -n "$RUN_ID" ] || { echo "::error::No successful libbox.yml build found." >&2; exit 1; }
           gh run download "$RUN_ID" -n libbox-aar -D app/libs
           # sing-box v1.14.4 ships two variants: libbox.aar is androidapi 24 (> app minSdk 23)
@@ -640,36 +644,7 @@ jobs:
           test -f app/libs/libbox.aar
           ls -lh app/libs/
 
-      - name: Set up Go (xhttp child process)
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version-file: android-xhttp/go.mod
-          cache-dependency-path: android-xhttp/go.sum
-
-      - name: Build xhttp child-process binary -> jniLibs (required for CDN)
-        # Test APKs never carried libmaestro_xhttp.so: without it the app answers
-        # 'CDN: подключение недоступно' (XhttpProcess.available() == false,
-        # cdn prepare-null: xhttp-unavailable). The release path builds the same PIE binary
-        # in android-cdn-apk-build.yml; the xhttp-native job cannot be reused here - it still
-        # builds the retired in-process c-shared library and dies on
-        # 'link: github.com/wlynxg/anet: invalid reference to net.zoneCache'.
-        env:
-          CGO_ENABLED: '1'
-        run: |
-          set -euo pipefail
-          toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          for abi in arm64-v8a armeabi-v7a; do
-            if [ "$abi" = arm64-v8a ]; then
-              export GOOS=android GOARCH=arm64 CC="$toolchain/aarch64-linux-android23-clang"; unset GOARM
-            else
-              export GOOS=android GOARCH=arm GOARM=7 CC="$toolchain/armv7a-linux-androideabi23-clang"
-            fi
-            mkdir -p "app/src/main/jniLibs/$abi"
-            (cd android-xhttp && go build -tags xhttpcli -buildmode=pie -trimpath \
-              -ldflags='-s -w -checklinkname=0' -o "../app/src/main/jniLibs/$abi/libmaestro_xhttp.so" .)
-          done
-          sha256sum app/src/main/jniLibs/*/libmaestro_xhttp.so
-          file app/src/main/jniLibs/*/libmaestro_xhttp.so
+      # Dead legacy CDN binary libmaestro_xhttp.so removed (all active XHTTP runs on libmaestro_subxhttp.so).
 
       - name: Materialize the stable signing keystore from secret
         env:
@@ -680,24 +655,46 @@ jobs:
             echo "$SIGNING_KEYSTORE_B64" | base64 -d > app/release.keystore
           fi
 
-      - name: Build :app:assembleOtherDebug
+      - name: Build :app:assembleOtherRelease (test artifact — NO Release, NO OTA)
         env:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          # Preserve the first failure; retry only after its cause is corrected.
-          ./gradlew :app:assembleOtherDebug --stacktrace --no-daemon
+          ./gradlew :app:assembleOtherRelease --stacktrace --no-daemon
 
-      # Та же причина, что в android.yml: выгрузка — удобство, а не результат гейта. Пока квота
-      # артефактов выбрана, её падение уводило ИДУЩИЕ ПОСЛЕ unit-тесты в skipped, и гейт переставал
-      # проверять то, ради чего существует. Сборка и тесты остаются блокирующими.
+      - name: Verify subxhttp PIE binary & APK size breakdown
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/other/release/*.apk | head -1)
+          ls -lh "$APK"
+          python3 - "$APK" <<'PY'
+          import struct, sys, zipfile
+          zf = zipfile.ZipFile(sys.argv[1])
+          names = set(zf.namelist())
+          for abi in ('arm64-v8a', 'armeabi-v7a'):
+              assert f'lib/{abi}/libmaestro_xhttp.so' not in names, f'dead libmaestro_xhttp.so still in {abi}'
+              name = f'lib/{abi}/libmaestro_subxhttp.so'
+              assert name in names, f'{name} missing'
+              data = zf.read(name)
+              bits = data[4]
+              endian = '<' if data[5] == 1 else '>'
+              e_type = struct.unpack_from(endian + 'H', data, 16)[0]
+              phoff, = struct.unpack_from(endian + ('Q' if bits == 2 else 'I'), data, 0x20 if bits == 2 else 0x1C)
+              phentsize, phnum = struct.unpack_from(endian + 'HH', data, 0x36 if bits == 2 else 0x2A)
+              has_interp = any(struct.unpack_from(endian + 'I', data, phoff + i * phentsize)[0] == 3 for i in range(phnum))
+              assert e_type == 3 and has_interp, f'{name} not PIE executable'
+              print(f'{name}: {len(data)/1048576:.2f} MB PIE OK')
+          for info in sorted(zf.infolist(), key=lambda x: -x.compress_size)[:15]:
+              print(f'  {info.filename:52s} uncomp={info.file_size/1048576:6.2f} MB comp={info.compress_size/1048576:6.2f} MB')
+          PY
+
       - name: Upload test APK (artifact only — NO Release, NO OTA)
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: maestrovpn-tv-test-apk
-          path: app/build/outputs/apk/other/debug/*.apk
+          path: app/build/outputs/apk/other/release/*.apk
           if-no-files-found: error
 
       # The repo has unit tests (MaestroSubTest, …) that no workflow has ever executed — this
