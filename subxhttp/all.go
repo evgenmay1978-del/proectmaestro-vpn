@@ -35,6 +35,7 @@ import (
 	_ "github.com/xtls/xray-core/transport/internet/headers/http"
 	_ "github.com/xtls/xray-core/transport/internet/headers/noop"
 
-	// JSON config loader (SubXhttpProcess launches: run -c <json>)
+	// JSON config loader + file reader (SubXhttpProcess launches: run -c <json>)
 	_ "github.com/xtls/xray-core/main/json"
+	_ "github.com/xtls/xray-core/main/confloader/external"
 )
