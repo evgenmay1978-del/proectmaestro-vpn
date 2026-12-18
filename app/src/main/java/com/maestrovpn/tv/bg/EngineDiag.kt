@@ -321,7 +321,7 @@ internal object EngineDiag {
                 }
                 text.append("] ")
             }
-            AutoFailover.onGroupsUpdated(
+            val restoreGroup = AutoFailover.onGroupsUpdated(
                 selectSelected,
                 autoSelected,
                 selectMembers,
@@ -329,6 +329,7 @@ internal object EngineDiag {
                 ownAutoSelected,
                 ownAutoCandidates,
             )
+            if (restoreGroup != null) AutoFailover.restoreSelect(restoreGroup)
             val rendered = text.toString().trim()
             if (rendered.isNotEmpty() && rendered != lastGroups) {
                 lastGroups = rendered

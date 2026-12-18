@@ -25,8 +25,9 @@ import java.util.ArrayDeque
  *     group (or the alternate urltest group), excluding the failing node and nodes that failed in
  *     the last [FAILED_BAN_MS].
  *  2. Run `urlTest(targetGroup)` in the background while traffic already flows over the fallback.
- *  3. Once `urlTest(targetGroup)` finishes and the group has moved off the failing node, quietly
- *     return `select` to `targetGroup` (only if the user has not manually picked something else).
+ *  3. Observe group updates until the group moves off the failing node, then quietly return
+ *     `select` to `targetGroup` (only while our own fallback is still active, never over a manual
+ *     selection). If the fallback node itself fails, pick the next healthy candidate.
  */
 internal object AutoFailover {
     internal const val ERROR_WINDOW_MS = 10_000L
@@ -55,6 +56,14 @@ internal object AutoFailover {
     private var autoCandidates: List<Pair<String, Int>> = emptyList()
     private var ownAutoCandidates: List<Pair<String, Int>> = emptyList()
 
+    // State of the fallback pin that this object itself placed on `select`. Cleared as soon as
+    // the user picks another node or `select` returns to the urltest group.
+    private var ownFallbackTarget: String? = null
+    private var ownFallbackTag: String? = null
+    private var ownFallbackFailedTag: String? = null
+    private var ownFallbackApplied = false
+    private var ownFallbackRestoreRequested = false
+
     internal fun isFailoverError(level: Int, text: String): Boolean {
         if (level > 2) return false
         if (text.contains("operation was canceled", ignoreCase = true)) return false
@@ -74,6 +83,10 @@ internal object AutoFailover {
         return tag.takeIf { it != GROUP_AUTO && it != "select" && it != GROUP_OWN_AUTO }
     }
 
+    /**
+     * Updates the cached group state and returns the urltest group tag when `select` should be
+     * returned to it, or null when no restoration is needed.
+     */
     internal fun onGroupsUpdated(
         selectSelected: String?,
         autoSelected: String?,
@@ -81,22 +94,73 @@ internal object AutoFailover {
         autoCandidates: List<Pair<String, Int>>,
         ownAutoSelected: String? = null,
         ownAutoCandidates: List<Pair<String, Int>> = emptyList(),
-    ) {
-        synchronized(lock) {
-            this.selectSelected = selectSelected
-            this.autoSelected = autoSelected
-            this.ownAutoSelected = ownAutoSelected
-            this.selectMembers = selectMembers
-            this.autoCandidates = autoCandidates.filter { it.second > 0 }.sortedBy { it.second }
-            this.ownAutoCandidates = ownAutoCandidates.filter { it.second > 0 }.sortedBy { it.second }
+    ): String? = synchronized(lock) {
+        this.selectSelected = selectSelected
+        this.autoSelected = autoSelected
+        this.ownAutoSelected = ownAutoSelected
+        this.selectMembers = selectMembers
+        this.autoCandidates = autoCandidates.filter { it.second > 0 }.sortedBy { it.second }
+        this.ownAutoCandidates = ownAutoCandidates.filter { it.second > 0 }.sortedBy { it.second }
+
+        val pendingTarget = ownFallbackTarget ?: return null
+        val pendingFallback = ownFallbackTag ?: return null
+        when (selectSelected) {
+            null -> null
+            pendingFallback -> {
+                ownFallbackApplied = true
+                val groupSelected = if (pendingTarget == GROUP_OWN_AUTO) ownAutoSelected else autoSelected
+                val movedOffFailed = groupSelected != null &&
+                    groupSelected != ownFallbackFailedTag &&
+                    groupSelected !in recentlyFailed
+                if (movedOffFailed && !ownFallbackRestoreRequested) {
+                    ownFallbackRestoreRequested = true
+                    pendingTarget
+                } else {
+                    null
+                }
+            }
+            pendingTarget -> {
+                if (ownFallbackApplied) clearOwnFallbackLocked()
+                null
+            }
+            else -> {
+                // The user picked another node manually: never restore over it.
+                clearOwnFallbackLocked()
+                null
+            }
         }
     }
 
-    internal fun pickImmediateFallback(failedTag: String?, nowMs: Long): String? = synchronized(lock) {
-        val activeGroup = when (selectSelected) {
-            GROUP_AUTO, GROUP_OWN_AUTO -> selectSelected
-            else -> return null
+    /** Records a successful immediate fallback selected by [triggerFailover]. */
+    internal fun onOwnFallbackSelected(targetGroup: String, fallbackTag: String, failedTag: String?) {
+        synchronized(lock) {
+            if (targetGroup != GROUP_AUTO && targetGroup != GROUP_OWN_AUTO) return
+            ownFallbackTarget = targetGroup
+            ownFallbackTag = fallbackTag
+            ownFallbackFailedTag = failedTag
+            ownFallbackApplied = false
+            ownFallbackRestoreRequested = false
         }
+    }
+
+    private fun clearOwnFallbackLocked() {
+        ownFallbackTarget = null
+        ownFallbackTag = null
+        ownFallbackFailedTag = null
+        ownFallbackApplied = false
+        ownFallbackRestoreRequested = false
+    }
+
+    private fun activeGroupLocked(): String? {
+        val selected = selectSelected ?: return null
+        if (selected == GROUP_AUTO || selected == GROUP_OWN_AUTO) return selected
+        val target = ownFallbackTarget
+        if (target != null && ownFallbackTag != null && selected == ownFallbackTag) return target
+        return null
+    }
+
+    internal fun pickImmediateFallback(failedTag: String?, nowMs: Long): String? = synchronized(lock) {
+        val activeGroup = activeGroupLocked() ?: return null
         recentlyFailed.entries.removeAll { nowMs - it.value > FAILED_BAN_MS }
         val activeNode = if (activeGroup == GROUP_OWN_AUTO) ownAutoSelected else autoSelected
         val candidates = if (activeGroup == GROUP_OWN_AUTO) ownAutoCandidates else autoCandidates
@@ -156,6 +220,26 @@ internal object AutoFailover {
         triggerFailover("network:$transition", failedTag = null, delayMs = NETWORK_SWITCH_DELAY_MS, nowMs = now)
     }
 
+    /** Returns `select` to [targetGroup] after the urltest group recovered. */
+    internal fun restoreSelect(targetGroup: String) {
+        scope.launch {
+            runCatching {
+                CommandTarget.standaloneClient().selectOutbound("select", targetGroup)
+                EngineDiag.log("failover", "restored select -> $targetGroup")
+            }.onFailure {
+                onRestoreFailed(targetGroup)
+                EngineDiag.log("failover", "restore select -> $targetGroup failed: " + it.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** Allows the next group update to retry a failed restore command. */
+    internal fun onRestoreFailed(targetGroup: String) {
+        synchronized(lock) {
+            if (ownFallbackTarget == targetGroup) ownFallbackRestoreRequested = false
+        }
+    }
+
     fun reset() {
         synchronized(lock) {
             recentErrors.clear()
@@ -168,6 +252,7 @@ internal object AutoFailover {
             selectMembers = emptySet()
             autoCandidates = emptyList()
             ownAutoCandidates = emptyList()
+            clearOwnFallbackLocked()
             pendingNetworkJob?.cancel()
             pendingNetworkJob = null
         }
@@ -176,18 +261,12 @@ internal object AutoFailover {
     private fun triggerFailover(reason: String, failedTag: String?, delayMs: Long, nowMs: Long) {
         val job = scope.launch {
             if (delayMs > 0L) delay(delayMs)
-            val targetGroup = synchronized(lock) {
-                when (selectSelected) {
-                    GROUP_AUTO, GROUP_OWN_AUTO -> selectSelected
-                    else -> null
-                }
-            } ?: GROUP_AUTO
-            val fallback = pickImmediateFallback(failedTag, nowMs())
-            var switchedToFallback = false
+            val targetGroup = synchronized(lock) { activeGroupLocked() } ?: GROUP_AUTO
+            val fallback = pickImmediateFallback(failedTag, nowMs)
             if (fallback != null) {
                 runCatching {
                     CommandTarget.standaloneClient().selectOutbound("select", fallback)
-                    switchedToFallback = true
+                    onOwnFallbackSelected(targetGroup, fallback, failedTag)
                     EngineDiag.log("failover", "instant select -> $fallback (group=$targetGroup, reason=$reason, failed=$failedTag)")
                 }.onFailure {
                     EngineDiag.log("failover", "instant select failed: " + it.javaClass.simpleName)
@@ -196,24 +275,6 @@ internal object AutoFailover {
             EngineDiag.log("failover", "urlTest($targetGroup) reason=$reason")
             runCatching { CommandTarget.standaloneClient().urlTest(targetGroup) }
                 .onFailure { EngineDiag.log("failover", "urlTest($targetGroup) failed: " + it.javaClass.simpleName) }
-            if (switchedToFallback) {
-                // Give onGroups a brief moment to reflect the new urltest selection.
-                delay(500L)
-                val shouldReturn = synchronized(lock) {
-                    val userStillOnFallback = selectSelected == fallback || selectSelected == targetGroup
-                    val groupSelected = if (targetGroup == GROUP_OWN_AUTO) ownAutoSelected else autoSelected
-                    val movedOffFailed = groupSelected != null &&
-                        groupSelected != failedTag &&
-                        groupSelected !in recentlyFailed
-                    userStillOnFallback && movedOffFailed
-                }
-                if (shouldReturn) {
-                    runCatching {
-                        CommandTarget.standaloneClient().selectOutbound("select", targetGroup)
-                        EngineDiag.log("failover", "restored select -> $targetGroup")
-                    }
-                }
-            }
         }
         if (delayMs > 0L) {
             synchronized(lock) {

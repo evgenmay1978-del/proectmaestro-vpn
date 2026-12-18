@@ -145,4 +145,104 @@ class AutoFailoverTest {
         assertNull(AutoFailover.recordInterfaceChange("rmnet_data0", 8_000L))
         assertEquals("rmnet_data0->wlan0", AutoFailover.recordInterfaceChange("wlan0", 10_000L))
     }
+
+    @Test
+    fun restoresSelectAfterUrlTestMovesAutoGroupOffFailedNode() {
+        val failed = "WL · OasisNet · 🇸🇪 Швеция"
+        val fallback = "WL · OasisNet · 🇫🇮 Финляндия"
+        val recovered = "Barev · 🇸🇪 Sweden"
+        val members = setOf("auto", "Автовыбор", failed, fallback, recovered)
+        val candidates = listOf(failed to 100, fallback to 120, recovered to 140)
+
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "auto",
+            autoSelected = failed,
+            selectMembers = members,
+            autoCandidates = candidates,
+        )
+        assertEquals(fallback, AutoFailover.pickImmediateFallback(failed, 10_000L))
+        AutoFailover.onOwnFallbackSelected("auto", fallback, failed)
+
+        // Engine applied our fallback pin while the urlTest group is still on the failed node.
+        assertNull(
+            AutoFailover.onGroupsUpdated(
+                selectSelected = fallback,
+                autoSelected = failed,
+                selectMembers = members,
+                autoCandidates = candidates,
+            ),
+        )
+
+        // urlTest completed and the auto group moved to a healthy node: return select to auto.
+        assertEquals(
+            "auto",
+            AutoFailover.onGroupsUpdated(
+                selectSelected = fallback,
+                autoSelected = recovered,
+                selectMembers = members,
+                autoCandidates = candidates,
+            ),
+        )
+        assertNull(
+            AutoFailover.onGroupsUpdated(
+                selectSelected = "auto",
+                autoSelected = recovered,
+                selectMembers = members,
+                autoCandidates = candidates,
+            ),
+        )
+    }
+
+    @Test
+    fun allowsNextFallbackWhenOwnFallbackNodeFails() {
+        val failed = "WL · OasisNet · 🇸🇪 Швеция"
+        val fallback1 = "WL · OasisNet · 🇫🇮 Финляндия"
+        val fallback2 = "Barev · 🇸🇪 Sweden"
+        val members = setOf("auto", "Автовыбор", failed, fallback1, fallback2)
+        val candidates = listOf(failed to 100, fallback1 to 120, fallback2 to 150)
+
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "auto",
+            autoSelected = failed,
+            selectMembers = members,
+            autoCandidates = candidates,
+        )
+        assertEquals(fallback1, AutoFailover.pickImmediateFallback(failed, 10_000L))
+        AutoFailover.onOwnFallbackSelected("auto", fallback1, failed)
+        AutoFailover.onGroupsUpdated(
+            selectSelected = fallback1,
+            autoSelected = failed,
+            selectMembers = members,
+            autoCandidates = candidates,
+        )
+
+        assertEquals(fallback2, AutoFailover.pickImmediateFallback(fallback1, 15_000L))
+    }
+
+    @Test
+    fun manualSelectionIsNotRestoredOrOverriddenAfterOwnFallback() {
+        val failed = "WL · OasisNet · 🇸🇪 Швеция"
+        val fallback = "WL · OasisNet · 🇫🇮 Финляндия"
+        val recovered = "Barev · 🇸🇪 Sweden"
+        val manual = "🇩🇪 Akonit"
+        val members = setOf("auto", "Автовыбор", failed, fallback, recovered, manual)
+        val candidates = listOf(failed to 100, fallback to 120, recovered to 140)
+
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "auto",
+            autoSelected = failed,
+            selectMembers = members,
+            autoCandidates = candidates,
+        )
+        AutoFailover.onOwnFallbackSelected("auto", fallback, failed)
+        assertNull(
+            AutoFailover.onGroupsUpdated(
+                selectSelected = manual,
+                autoSelected = recovered,
+                selectMembers = members,
+                autoCandidates = candidates,
+            ),
+        )
+        assertNull(AutoFailover.pickImmediateFallback(manual, 15_000L))
+    }
 }
