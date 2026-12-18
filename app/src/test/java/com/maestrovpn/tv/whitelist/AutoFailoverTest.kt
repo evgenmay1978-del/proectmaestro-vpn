@@ -194,6 +194,57 @@ class AutoFailoverTest {
     }
 
     @Test
+    fun restoresAfterRecentlyFailedBanExpires() {
+        val failed = "WL · OasisNet · 🇸🇪 Швеция"
+        val fallback = "WL · OasisNet · 🇫🇮 Финляндия"
+        val recovered = "Barev · 🇸🇪 Sweden"
+        val members = setOf("auto", "Автовыбор", failed, fallback, recovered)
+        val candidates = listOf(failed to 100, fallback to 120, recovered to 140)
+
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "auto",
+            autoSelected = failed,
+            selectMembers = members,
+            autoCandidates = candidates,
+            clockMs = 10_000L,
+        )
+        assertEquals(fallback, AutoFailover.pickImmediateFallback(failed, 10_000L))
+        AutoFailover.onOwnFallbackSelected("auto", fallback, failed)
+        assertNull(
+            AutoFailover.onGroupsUpdated(
+                selectSelected = fallback,
+                autoSelected = failed,
+                selectMembers = members,
+                autoCandidates = candidates,
+                clockMs = 11_000L,
+            ),
+        )
+
+        // A node that failed earlier is temporarily banned; urlTest selects it while the ban is fresh.
+        assertEquals(fallback, AutoFailover.pickImmediateFallback(recovered, 15_000L))
+        assertNull(
+            AutoFailover.onGroupsUpdated(
+                selectSelected = fallback,
+                autoSelected = recovered,
+                selectMembers = members,
+                autoCandidates = candidates,
+                clockMs = 20_000L,
+            ),
+        )
+        // Once the ban expires, group updates alone must restore select to auto (no new failure needed).
+        assertEquals(
+            "auto",
+            AutoFailover.onGroupsUpdated(
+                selectSelected = fallback,
+                autoSelected = recovered,
+                selectMembers = members,
+                autoCandidates = candidates,
+                clockMs = 80_001L,
+            ),
+        )
+    }
+
+    @Test
     fun allowsNextFallbackWhenOwnFallbackNodeFails() {
         val failed = "WL · OasisNet · 🇸🇪 Швеция"
         val fallback1 = "WL · OasisNet · 🇫🇮 Финляндия"

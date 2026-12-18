@@ -94,7 +94,10 @@ internal object AutoFailover {
         autoCandidates: List<Pair<String, Int>>,
         ownAutoSelected: String? = null,
         ownAutoCandidates: List<Pair<String, Int>> = emptyList(),
+        clockMs: Long = nowMs(),
     ): String? = synchronized(lock) {
+        // Expire stale failures here too: group updates are the only trigger for restoring select.
+        recentlyFailed.entries.removeAll { clockMs - it.value > FAILED_BAN_MS }
         this.selectSelected = selectSelected
         this.autoSelected = autoSelected
         this.ownAutoSelected = ownAutoSelected
