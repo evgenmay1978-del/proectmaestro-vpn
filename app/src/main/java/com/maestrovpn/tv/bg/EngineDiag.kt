@@ -297,12 +297,15 @@ internal object EngineDiag {
             val text = StringBuilder()
             var selectSelected: String? = null
             var autoSelected: String? = null
+            var ownAutoSelected: String? = null
             val selectMembers = HashSet<String>()
             val autoCandidates = ArrayList<Pair<String, Int>>()
+            val ownAutoCandidates = ArrayList<Pair<String, Int>>()
             for (group in groups) {
                 val tag = group.tag
                 if (tag == "select") selectSelected = group.selected
                 if (tag == "auto") autoSelected = group.selected
+                if (tag == "Автовыбор") ownAutoSelected = group.selected
                 text.append(tag).append('(').append(group.type).append(")->").append(group.selected).append('[')
                 val items = group.items
                 var count = 0
@@ -310,6 +313,7 @@ internal object EngineDiag {
                     val item = items.next()
                     if (tag == "select") selectMembers.add(item.tag)
                     if (tag == "auto" && item.urlTestDelay > 0) autoCandidates.add(item.tag to item.urlTestDelay)
+                    if (tag == "Автовыбор" && item.urlTestDelay > 0) ownAutoCandidates.add(item.tag to item.urlTestDelay)
                     if (count < 24) {
                         text.append(item.tag).append(':').append(item.urlTestDelay).append(' ')
                     }
@@ -317,7 +321,14 @@ internal object EngineDiag {
                 }
                 text.append("] ")
             }
-            AutoFailover.onGroupsUpdated(selectSelected, autoSelected, selectMembers, autoCandidates)
+            AutoFailover.onGroupsUpdated(
+                selectSelected,
+                autoSelected,
+                selectMembers,
+                autoCandidates,
+                ownAutoSelected,
+                ownAutoCandidates,
+            )
             val rendered = text.toString().trim()
             if (rendered.isNotEmpty() && rendered != lastGroups) {
                 lastGroups = rendered
@@ -332,7 +343,7 @@ internal object EngineDiag {
             var count = 0
             while (iterator.hasNext() && count < 40) {
                 val event = iterator.next()
-                val connection = event.connection
+                val connection = event.connection ?: continue
                 log(
                     "cev",
                     "type=" + event.type + " id=" + event.getID() +
@@ -459,7 +470,6 @@ internal object EngineDiag {
                 probeTcp(reason, "1.1.1.1", 443)
                 probeTcp(reason, "8.8.8.8", 53)
                 probeHttps(reason, "https://www.gstatic.com/generate_204")
-                probeHttps(reason, "https://api.telegram.org")
                 log("probe", reason + " finished in " + (System.currentTimeMillis() - started) + "ms")
             }.onFailure { log("probe", reason + " failed: " + it.javaClass.simpleName) }
         }
