@@ -20,6 +20,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -302,7 +303,7 @@ internal object SubXhttpRuntime {
 
     @Volatile private var delaysAt: Map<String, Long> = emptyMap()
 
-    private val inFlightDelays: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val inFlightDelays: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** Last measured round trip through this node, if any (milliseconds). */
     fun cachedDelay(tag: String?): Long? = if (tag == null) null else delays[tag]
