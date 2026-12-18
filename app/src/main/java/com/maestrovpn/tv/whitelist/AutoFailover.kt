@@ -12,20 +12,21 @@ import kotlinx.coroutines.launch
 import java.util.ArrayDeque
 
 /**
- * Reactive, zero-overhead failover for the `auto` urltest group (app-only; never touches server
- * `interval: 3m` or routers).
+ * Reactive, zero-overhead failover for the `auto` and `Автовыбор` urltest groups (app-only; never
+ * touches server `interval: 3m` or routers).
  *
  * When the active node is healthy, this triggers zero urlTests and zero reconnects. When the active
- * node fails on `auto` (burst of dial errors or network handoff), `urlTest("auto")` alone takes
- * ~6-7 s because sing-box waits for all 63 group members (including dead upstream Xray nodes) to
- * time out before switching `selected`.
+ * node fails on `auto` or `Автовыбор` (burst of dial errors or network handoff), waiting for the
+ * scheduled 3m urlTest stalls traffic and DoT DNS for up to 3 minutes, and `urlTest("auto")` alone
+ * takes ~6-7 s while sing-box waits for dead upstream nodes to time out.
  *
- * To eliminate that 7-second stall:
- *  1. Immediately switch `select` to the fastest already-known healthy node (or `Автовыбор`),
- *     excluding the failing node and nodes that failed in the last [FAILED_BAN_MS].
- *  2. Run `urlTest("auto")` in the background while traffic already flows over the live fallback.
- *  3. Once `urlTest("auto")` finishes and `auto` has moved off the failing node, quietly return
- *     `select` to `auto` (only if the user has not manually picked something else in the meantime).
+ * To eliminate that stall:
+ *  1. Immediately switch `select` to the fastest already-known healthy node from the active urltest
+ *     group (or the alternate urltest group), excluding the failing node and nodes that failed in
+ *     the last [FAILED_BAN_MS].
+ *  2. Run `urlTest(targetGroup)` in the background while traffic already flows over the fallback.
+ *  3. Once `urlTest(targetGroup)` finishes and the group has moved off the failing node, quietly
+ *     return `select` to `targetGroup` (only if the user has not manually picked something else).
  */
 internal object AutoFailover {
     internal const val ERROR_WINDOW_MS = 10_000L
@@ -33,6 +34,9 @@ internal object AutoFailover {
     internal const val COOLDOWN_MS = 30_000L
     internal const val NETWORK_SWITCH_DELAY_MS = 1_500L
     internal const val FAILED_BAN_MS = 60_000L
+
+    private const val GROUP_AUTO = "auto"
+    private const val GROUP_OWN_AUTO = "Автовыбор"
 
     private val outboundTagRegex = Regex("""outbound/[a-z0-9_-]+\[([^\]]+)\]""")
 
@@ -46,14 +50,18 @@ internal object AutoFailover {
 
     private var selectSelected: String? = null
     private var autoSelected: String? = null
+    private var ownAutoSelected: String? = null
     private var selectMembers: Set<String> = emptySet()
     private var autoCandidates: List<Pair<String, Int>> = emptyList()
+    private var ownAutoCandidates: List<Pair<String, Int>> = emptyList()
 
     internal fun isFailoverError(level: Int, text: String): Boolean {
         if (level > 2) return false
         if (text.contains("operation was canceled", ignoreCase = true)) return false
-        val isOutbound = text.contains("outbound/urltest[auto]") ||
+        val isOutbound = text.contains("outbound/urltest[$GROUP_AUTO]") ||
+            text.contains("outbound/urltest[$GROUP_OWN_AUTO]") ||
             text.contains("outbound/vless[") ||
+            text.contains("outbound/hysteria2[") ||
             text.contains("outbound/socks[")
         if (!isOutbound) return false
         return text.contains("connection refused", ignoreCase = true) ||
@@ -63,7 +71,7 @@ internal object AutoFailover {
 
     internal fun extractFailedTag(text: String): String? {
         val tag = outboundTagRegex.find(text)?.groupValues?.getOrNull(1) ?: return null
-        return tag.takeIf { it != "auto" && it != "select" && it != "Автовыбор" }
+        return tag.takeIf { it != GROUP_AUTO && it != "select" && it != GROUP_OWN_AUTO }
     }
 
     internal fun onGroupsUpdated(
@@ -71,34 +79,44 @@ internal object AutoFailover {
         autoSelected: String?,
         selectMembers: Set<String>,
         autoCandidates: List<Pair<String, Int>>,
+        ownAutoSelected: String? = null,
+        ownAutoCandidates: List<Pair<String, Int>> = emptyList(),
     ) {
         synchronized(lock) {
             this.selectSelected = selectSelected
             this.autoSelected = autoSelected
+            this.ownAutoSelected = ownAutoSelected
             this.selectMembers = selectMembers
             this.autoCandidates = autoCandidates.filter { it.second > 0 }.sortedBy { it.second }
+            this.ownAutoCandidates = ownAutoCandidates.filter { it.second > 0 }.sortedBy { it.second }
         }
     }
 
     internal fun pickImmediateFallback(failedTag: String?, nowMs: Long): String? = synchronized(lock) {
-        if (selectSelected != "auto") return null
+        val activeGroup = when (selectSelected) {
+            GROUP_AUTO, GROUP_OWN_AUTO -> selectSelected
+            else -> return null
+        }
         recentlyFailed.entries.removeAll { nowMs - it.value > FAILED_BAN_MS }
-        val activeAuto = autoSelected
-        if (!failedTag.isNullOrBlank()) recentlyFailed[failedTag] = nowMs
-        if (!activeAuto.isNullOrBlank() && activeAuto != "auto") recentlyFailed[activeAuto] = nowMs
+        val activeNode = if (activeGroup == GROUP_OWN_AUTO) ownAutoSelected else autoSelected
+        val candidates = if (activeGroup == GROUP_OWN_AUTO) ownAutoCandidates else autoCandidates
+        val altGroup = if (activeGroup == GROUP_OWN_AUTO) GROUP_AUTO else GROUP_OWN_AUTO
 
-        val best = autoCandidates.firstOrNull { (tag, delay) ->
+        if (!failedTag.isNullOrBlank()) recentlyFailed[failedTag] = nowMs
+        if (!activeNode.isNullOrBlank() && activeNode != activeGroup) recentlyFailed[activeNode] = nowMs
+
+        val best = candidates.firstOrNull { (tag, delay) ->
             delay > 0 &&
-                tag != "auto" &&
+                tag != GROUP_AUTO &&
                 tag != "select" &&
-                tag != "Автовыбор" &&
+                tag != GROUP_OWN_AUTO &&
                 tag != failedTag &&
-                tag != activeAuto &&
+                tag != activeNode &&
                 tag !in recentlyFailed &&
                 (selectMembers.isEmpty() || tag in selectMembers)
         }?.first
         if (best != null) return best
-        return "Автовыбор".takeIf { it in selectMembers }
+        return altGroup.takeIf { it in selectMembers }
     }
 
     internal fun recordErrorAndShouldTrigger(nowMs: Long): Boolean = synchronized(lock) {
@@ -146,8 +164,10 @@ internal object AutoFailover {
             lastInterface = null
             selectSelected = null
             autoSelected = null
+            ownAutoSelected = null
             selectMembers = emptySet()
             autoCandidates = emptyList()
+            ownAutoCandidates = emptyList()
             pendingNetworkJob?.cancel()
             pendingNetworkJob = null
         }
@@ -156,34 +176,41 @@ internal object AutoFailover {
     private fun triggerFailover(reason: String, failedTag: String?, delayMs: Long, nowMs: Long) {
         val job = scope.launch {
             if (delayMs > 0L) delay(delayMs)
+            val targetGroup = synchronized(lock) {
+                when (selectSelected) {
+                    GROUP_AUTO, GROUP_OWN_AUTO -> selectSelected
+                    else -> null
+                }
+            } ?: GROUP_AUTO
             val fallback = pickImmediateFallback(failedTag, nowMs())
             var switchedToFallback = false
             if (fallback != null) {
                 runCatching {
                     CommandTarget.standaloneClient().selectOutbound("select", fallback)
                     switchedToFallback = true
-                    EngineDiag.log("failover", "instant select -> $fallback (reason=$reason, failed=$failedTag)")
+                    EngineDiag.log("failover", "instant select -> $fallback (group=$targetGroup, reason=$reason, failed=$failedTag)")
                 }.onFailure {
                     EngineDiag.log("failover", "instant select failed: " + it.javaClass.simpleName)
                 }
             }
-            EngineDiag.log("failover", "urlTest(auto) reason=$reason")
-            runCatching { CommandTarget.standaloneClient().urlTest("auto") }
-                .onFailure { EngineDiag.log("failover", "urlTest failed: " + it.javaClass.simpleName) }
+            EngineDiag.log("failover", "urlTest($targetGroup) reason=$reason")
+            runCatching { CommandTarget.standaloneClient().urlTest(targetGroup) }
+                .onFailure { EngineDiag.log("failover", "urlTest($targetGroup) failed: " + it.javaClass.simpleName) }
             if (switchedToFallback) {
-                // Give onGroups a brief moment to reflect the new auto selection.
+                // Give onGroups a brief moment to reflect the new urltest selection.
                 delay(500L)
                 val shouldReturn = synchronized(lock) {
-                    val userStillOnFallback = selectSelected == fallback || selectSelected == "auto"
-                    val autoMovedOffFailed = autoSelected != null &&
-                        autoSelected != failedTag &&
-                        autoSelected !in recentlyFailed
-                    userStillOnFallback && autoMovedOffFailed
+                    val userStillOnFallback = selectSelected == fallback || selectSelected == targetGroup
+                    val groupSelected = if (targetGroup == GROUP_OWN_AUTO) ownAutoSelected else autoSelected
+                    val movedOffFailed = groupSelected != null &&
+                        groupSelected != failedTag &&
+                        groupSelected !in recentlyFailed
+                    userStillOnFallback && movedOffFailed
                 }
                 if (shouldReturn) {
                     runCatching {
-                        CommandTarget.standaloneClient().selectOutbound("select", "auto")
-                        EngineDiag.log("failover", "restored select -> auto")
+                        CommandTarget.standaloneClient().selectOutbound("select", targetGroup)
+                        EngineDiag.log("failover", "restored select -> $targetGroup")
                     }
                 }
             }

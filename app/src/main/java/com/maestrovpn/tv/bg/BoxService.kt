@@ -650,6 +650,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 fileDescriptor = null
             }
             DefaultNetworkMonitor.stop()
+            runCatching { SubXhttpSession.stopAll() }
             // The native libbox close can BLOCK indefinitely (a stuck goroutine, an in-flight
             // urltest probe, gvisor/tun teardown). Because libbox holds its own dup of the tun
             // fd, the VPN stays UP until it returns — which is the "VPN не гаснет / невозможно
@@ -698,6 +699,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         EngineDiag.publish(service, "alert")
         EngineDiag.detach("alert")
         whiteListSession?.close()
+        runCatching { SubXhttpSession.stopAll() }
         WhiteListSelection.clear()
         // Only failures that need the USER to act (no profile, a missing permission) cancel
         // "reconnect after reboot". A transient start failure — network not up yet at boot, CDN

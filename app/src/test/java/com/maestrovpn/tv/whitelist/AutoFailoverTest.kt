@@ -24,7 +24,19 @@ class AutoFailoverTest {
         assertTrue(
             AutoFailover.isFailoverError(
                 2,
+                "outbound/urltest[Автовыбор]: dial wlan0 (16): dial tcp 193.168.3.188:443: connect: connection refused",
+            ),
+        )
+        assertTrue(
+            AutoFailover.isFailoverError(
+                2,
                 "connection: open connection to i.ytimg.com:443 using outbound/vless[WL]: dial tcp 1.2.3.4:443: i/o timeout",
+            ),
+        )
+        assertTrue(
+            AutoFailover.isFailoverError(
+                2,
+                "connection: open connection to youtube.com:443 using outbound/hysteria2[WL · Оркан]: dial udp 1.2.3.4:443: i/o timeout",
             ),
         )
         assertFalse(
@@ -50,6 +62,7 @@ class AutoFailoverTest {
             ),
         )
         assertNull(AutoFailover.extractFailedTag("outbound/urltest[auto]: dial tcp 1.2.3.4:443: i/o timeout"))
+        assertNull(AutoFailover.extractFailedTag("outbound/urltest[Автовыбор]: dial tcp 1.2.3.4:443: connect: connection refused"))
     }
 
     @Test
@@ -67,6 +80,26 @@ class AutoFailoverTest {
         assertEquals("WL · 🇵🇱 Оркан", AutoFailover.pickImmediateFallback("WL · OasisNet · 🇫🇷 Франция", 10_000L))
         // If Оркан also fails within 60 s, next pick skips both and picks Akonit.
         assertEquals("🇩🇪 Akonit", AutoFailover.pickImmediateFallback("WL · 🇵🇱 Оркан", 15_000L))
+    }
+
+    @Test
+    fun immediateFallbackWorksForOwnAutoGroup() {
+        AutoFailover.onGroupsUpdated(
+            selectSelected = "Автовыбор",
+            autoSelected = "🇩🇪 Akonit",
+            selectMembers = setOf("auto", "Автовыбор", "WL · OasisNet · 🇩🇪 Германия", "WL · OasisNet · 🇬🇧 Великобритания", "WL · 🇵🇱 Оркан"),
+            autoCandidates = listOf("🇩🇪 Akonit" to 196),
+            ownAutoSelected = "WL · OasisNet · 🇩🇪 Германия",
+            ownAutoCandidates = listOf(
+                "WL · OasisNet · 🇩🇪 Германия" to 120,
+                "WL · OasisNet · 🇬🇧 Великобритания" to 220,
+                "WL · 🇵🇱 Оркан" to 150,
+            ),
+        )
+        assertEquals("WL · 🇵🇱 Оркан", AutoFailover.pickImmediateFallback("WL · OasisNet · 🇩🇪 Германия", 10_000L))
+        assertEquals("WL · OasisNet · 🇬🇧 Великобритания", AutoFailover.pickImmediateFallback("WL · 🇵🇱 Оркан", 15_000L))
+        // When all own candidates are banned, falls back to "auto" group.
+        assertEquals("auto", AutoFailover.pickImmediateFallback("WL · OasisNet · 🇬🇧 Великобритания", 20_000L))
     }
 
     @Test

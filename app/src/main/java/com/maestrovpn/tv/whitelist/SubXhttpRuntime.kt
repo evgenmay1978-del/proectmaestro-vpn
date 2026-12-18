@@ -20,6 +20,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
@@ -220,10 +221,21 @@ internal object SubXhttpRuntime {
         runCatching { refresh(subscriptionUrl) }
     }
 
+    /** Reject foreign VPN fake-IP ranges (e.g. 240.0.0.0/4, 198.18.0.0/15) and loopback. */
+    private fun isUsableEntryIpv4(addr: InetAddress): Boolean {
+        if (addr !is Inet4Address) return false
+        val b = addr.address
+        val b0 = b[0].toInt() and 0xff
+        val b1 = b[1].toInt() and 0xff
+        if (b0 == 0 || b0 == 127 || b0 >= 240) return false
+        if (b0 == 198 && (b1 == 18 || b1 == 19)) return false
+        return true
+    }
+
     /** IPv4 of the node entry, cached for a few minutes; null when it cannot be resolved. */
     fun resolve(node: SubXhttpNode): String? {
         val future = runCatching {
-            resolver.submit<String?> { InetAddress.getAllByName(node.address).firstOrNull { it is Inet4Address }?.hostAddress }
+            resolver.submit<String?> { InetAddress.getAllByName(node.address).firstOrNull { isUsableEntryIpv4(it) }?.hostAddress }
         }.getOrNull() ?: return null
         return runCatching { future.get(RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
     }
@@ -237,7 +249,7 @@ internal object SubXhttpRuntime {
         val deadline = SystemClock.elapsedRealtime() + RESOLVE_BUDGET_MS
         val futures = subset.mapNotNull { node ->
             runCatching {
-                resolver.submit<String?> { InetAddress.getAllByName(node.address).firstOrNull { it is Inet4Address }?.hostAddress }
+                resolver.submit<String?> { InetAddress.getAllByName(node.address).firstOrNull { isUsableEntryIpv4(it) }?.hostAddress }
             }.getOrNull()
         }
         val ips = futures.mapNotNull { future ->
@@ -258,7 +270,7 @@ internal object SubXhttpRuntime {
         val futures = subset.mapNotNull { node ->
             runCatching {
                 node.tag to resolver.submit<String?> {
-                    InetAddress.getAllByName(node.address).firstOrNull { it is Inet4Address }?.hostAddress
+                    InetAddress.getAllByName(node.address).firstOrNull { isUsableEntryIpv4(it) }?.hostAddress
                 }
             }.getOrNull()
         }
@@ -290,6 +302,8 @@ internal object SubXhttpRuntime {
 
     @Volatile private var delaysAt: Map<String, Long> = emptyMap()
 
+    private val inFlightDelays: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Last measured round trip through this node, if any (milliseconds). */
     fun cachedDelay(tag: String?): Long? = if (tag == null) null else delays[tag]
 
@@ -313,21 +327,32 @@ internal object SubXhttpRuntime {
         if (tags.isEmpty()) return
         val known = nodes()
         val todo = tags.mapNotNull { tag -> known.firstOrNull { it.tag == tag } }
-            .filter { node -> !delayFresh(node.tag) }
             .distinctBy { it.tag }
+            .filter { node -> !delayFresh(node.tag) && inFlightDelays.add(node.tag) }
         if (todo.isEmpty()) return
         // Every node must get a number: the first batch is not the whole list (4 nodes), so the
         // worker walks all missing nodes in batches instead of dropping the rest of the list.
+        // inFlightDelays prevents overlapping UI calls from spawning dozens of threads and
+        // flooding probePool until every job.get(9s) times out in the queue.
         Thread {
-            todo.chunked(PROBE_BATCH).forEach { batch ->
-                batch.map { node ->
-                    node to probePool.submit<Long?> { delayFor(node) }
-                }.forEach { (node, job) ->
-                    // Must outlast the probe itself: connect budget + handshake budget.
-                    val ms = runCatching { job.get(9, TimeUnit.SECONDS) }.getOrNull()
-                    publishDelay(node.tag, ms)
-                    SubXhttpProcess.fileLog("delay " + node.tag + " = " + ms)
+            try {
+                todo.chunked(PROBE_BATCH).forEach { batch ->
+                    batch.map { node ->
+                        node to probePool.submit<Long?> { delayFor(node) }
+                    }.forEach { (node, job) ->
+                        try {
+                            // Must outlast the probe itself: connect budget + handshake budget.
+                            val ms = runCatching { job.get(9, TimeUnit.SECONDS) }.getOrNull()
+                            if (!job.isDone) job.cancel(true)
+                            publishDelay(node.tag, ms)
+                            SubXhttpProcess.fileLog("delay " + node.tag + " = " + ms)
+                        } finally {
+                            inFlightDelays.remove(node.tag)
+                        }
+                    }
                 }
+            } finally {
+                todo.forEach { inFlightDelays.remove(it.tag) }
             }
         }.apply { isDaemon = true; name = "subxhttp-delay-all" }.start()
     }
