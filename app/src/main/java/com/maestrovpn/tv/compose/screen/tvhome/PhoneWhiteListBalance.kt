@@ -21,6 +21,7 @@ import com.maestrovpn.tv.database.Settings
 import com.maestrovpn.tv.database.preference.OnPreferenceDataStoreChangeListener
 import com.maestrovpn.tv.whitelist.WhiteListBalance
 import com.maestrovpn.tv.whitelist.WhiteListBalanceClient
+import com.maestrovpn.tv.whitelist.XhttpProcess
 import com.maestrovpn.tv.whitelist.displayText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +111,12 @@ internal fun rememberPhoneCdnAccount(refreshKey: Any?): State<PhoneCdnAccount> {
         produceState(initialValue = PhoneCdnAccount(), foreground, refreshKey) {
             if (!foreground || selectedProfileId < 0L) {
                 value = value.copy(loading = false)
+                return@produceState
+            }
+            if (!XhttpProcess.available()) {
+                // CDN retired 12.12.2026: /account/whitelist-balance only answers HTTP 502. Show the
+                // same "unavailable" state the failed fetch produced, without polling every 30 s.
+                value = value.copy(loading = false, unavailable = true)
                 return@produceState
             }
             value = value.copy(loading = true)

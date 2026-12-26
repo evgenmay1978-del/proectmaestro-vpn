@@ -350,7 +350,7 @@ internal object SubXhttpProcess {
                 3 -> {
                     val size = ByteArray(1)
                     readFully(inp, size)
-                    readFully(inp, ByteArray(size[0].toInt() + 2))
+                    readFully(inp, ByteArray((size[0].toInt() and 0xFF) + 2))
                 }
                 else -> return false
             }

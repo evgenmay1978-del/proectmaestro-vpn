@@ -141,6 +141,7 @@ fun BuyScreen(
                         val payContext = LocalContext.current
                         PhonePaymentContent(
                             state = phoneState,
+                            accountLogin = accountLogin,
                             onOpenPayment = { payUrl ->
                                 runCatching {
                                     payContext.startActivity(

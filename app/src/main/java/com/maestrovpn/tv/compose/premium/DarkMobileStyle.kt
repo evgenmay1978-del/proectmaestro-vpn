@@ -323,6 +323,7 @@ internal fun DarkBadge(text: String, green: Boolean = false, modifier: Modifier 
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.04.em,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

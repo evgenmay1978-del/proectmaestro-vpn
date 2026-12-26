@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -953,8 +954,15 @@ private fun TvCountryServerPicker(
         )
     }
     val activeGroup = groups.firstOrNull { it.key == activeCountryKey } ?: groups.firstOrNull()
+    val initialIndex = remember(groups.map { it.key }) {
+        groups.indexOfFirst { it.key == activeGroup?.key }.takeIf { it >= 0 } ?: 0
+    }
+    val countryListState = rememberLazyListState()
     val firstCountryFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstCountryFocus.requestFocus() } }
+    LaunchedEffect(Unit) {
+        if (initialIndex > 0) runCatching { countryListState.scrollToItem(initialIndex) }
+        runCatching { firstCountryFocus.requestFocus() }
+    }
 
     Box(
         modifier = Modifier
@@ -1004,6 +1012,7 @@ private fun TvCountryServerPicker(
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     LazyColumn(
+                        state = countryListState,
                         modifier = Modifier.weight(0.38f).fillMaxHeight(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 12.dp),
@@ -1021,7 +1030,7 @@ private fun TvCountryServerPicker(
                                         activeCountryKey = group.key
                                     }
                                 },
-                                modifier = if (index == 0) Modifier.focusRequester(firstCountryFocus) else Modifier,
+                                modifier = if (index == initialIndex) Modifier.focusRequester(firstCountryFocus) else Modifier,
                             )
                         }
                     }

@@ -9,6 +9,7 @@ import com.maestrovpn.tv.whitelist.WhiteListRuntimeClient
 import com.maestrovpn.tv.whitelist.WhiteListSelection
 import com.maestrovpn.tv.whitelist.SubXhttpSession
 import com.maestrovpn.tv.whitelist.WhiteListSession
+import com.maestrovpn.tv.whitelist.XhttpProcess
 import com.maestrovpn.tv.compose.base.BaseViewModel
 import com.maestrovpn.tv.compose.base.ScreenEvent
 import com.maestrovpn.tv.compose.model.Group
@@ -103,6 +104,9 @@ class GroupsViewModel(private val sharedCommandClient: CommandClient? = null) :
             }
             // Menu projection only. The existing VPN service performs its own authenticated fetch.
             viewModelScope.launch(Dispatchers.IO) {
+                // CDN retired 12.12.2026: without libmaestro_xhttp.so a CDN route can never start,
+                // so exit immediately instead of waking every second and hitting /account/whitelist-runtime (502).
+                if (!XhttpProcess.available()) return@launch
                 while (isActive) {
                     val account = WhiteListSelection.account()
                     val network = WhiteListSession.network()

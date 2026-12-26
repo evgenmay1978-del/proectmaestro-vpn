@@ -84,7 +84,8 @@ class ClaimViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun fetchSubUrl(code: String): String {
         var panelFailure: IOException? = null
-        for (cdn in listOf(false, true)) {
+        // CDN leg (cdn-test.wapmixx.ru) retired 12.12.2026: only the panel is asked now.
+        for (cdn in listOf(false)) {
             val endpoint = if (cdn) MaestroSub.CDN_ORIGIN + "/cabinet/api/claim"
                 else BuildConfig.BACKEND_URL.trimEnd('/') + "/claim"
             var conn: HttpURLConnection? = null
