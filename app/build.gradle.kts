@@ -136,8 +136,12 @@ val effectiveVersionName = if (cdnApkBuild) "1.0.166" else task7TestVersionNameP
 // the job wrote 1018800 (effective 1018803) — below the installed 1.0.210, and Android rejected
 // it as a downgrade. Keep test builds above the previous test while staying below the next release.
 val testBuild = effectiveVersionName.contains("-test-")
+// android-test.yml lacks workflow-scope updates after 1.0.219 (1019700) and still writes 1019650;
+// floor test builds at 1019753 so they install over 1.0.219 while staying below 1.0.220 (1019800).
+val rawEffectiveVersionCode =
+    (task7TestVersionCode ?: productionVersionCode) + if (testBuild) 3 else 0
 val effectiveVersionCode =
-    if (cdnApkBuild) 1016011 else (task7TestVersionCode ?: productionVersionCode) + if (testBuild) 3 else 0
+    if (cdnApkBuild) 1016011 else if (testBuild) maxOf(rawEffectiveVersionCode, 1019753) else rawEffectiveVersionCode
 android {
     namespace = "com.maestrovpn.tv"
     compileSdk = 36

@@ -261,24 +261,31 @@ internal fun PhoneDashboard(
                                 else -> "Тариф: $daysText"
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                DarkAvatar(if (hasSubProfile) username.take(1) else "M")
-                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    Text(
-                                        username,
-                                        color = DarkText,
-                                        fontSize = 16.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        planLine,
-                                        color = DarkMuted,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                Row(
+                                    Modifier.weight(1f).clickable(role = Role.Button) {
+                                        if (!hasSubProfile) onEnterCode() else navigate("account")
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DarkAvatar(if (hasSubProfile) username.take(1) else "M")
+                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                        Text(
+                                            username,
+                                            color = DarkText,
+                                            fontSize = 16.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            planLine,
+                                            color = DarkMuted,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                                 Box(
                                     Modifier
@@ -1194,8 +1201,10 @@ private fun PhoneNeuroProtocolRow(active: Boolean, onClick: () -> Unit) {
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 DarkBadge("Экспериментально")
             }
             Text(

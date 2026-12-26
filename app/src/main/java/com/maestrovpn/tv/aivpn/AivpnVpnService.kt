@@ -12,8 +12,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
@@ -91,9 +89,9 @@ class AivpnVpnService : VpnService() {
                 AivpnTunnel.publish(AivpnStatus.Stopped)
                 return
             }
-            // Always post: shutdown() joins the native thread, and the caller is usually the UI
-            // thread, which must not block while the session unwinds.
-            Handler(Looper.getMainLooper()).post {
+            // shutdown() joins the native thread for up to STOP_JOIN_MS; posting it to the main
+            // looper still froze the UI for that long. Run it on its own worker thread instead.
+            thread(name = "aivpn-stop", isDaemon = true) {
                 Log.i(TAG, "requestStop: stopping the live service")
                 service.shutdown()
             }
@@ -481,7 +479,7 @@ class AivpnVpnService : VpnService() {
     /** Stops the session and tears the service down; safe to call more than once. */
     private fun shutdown() {
         val worker = engine
-        Log.i(TAG, "shutdown: begin (active=$active, closing=$closing, engineAlive=\${worker?.isAlive == true})")
+        Log.i(TAG, "shutdown: begin (active=$active, closing=$closing, engineAlive=${worker?.isAlive == true})")
         closing = true
         active = false
         if (AivpnJni.isAvailable) {
@@ -503,7 +501,7 @@ class AivpnVpnService : VpnService() {
             // The native session ignored stopTunnel() and still owns a dup of the tun fd, so the
             // interface - and the system VPN key - outlives every Java-side close. Only process
             // death closes those descriptors, and dropping the interface is what the user asked.
-            Log.e(TAG, "native session did not unwind in \${STOP_JOIN_MS} ms; killing the process")
+            Log.e(TAG, "native session did not unwind in ${STOP_JOIN_MS} ms; killing the process")
             Process.killProcess(Process.myPid())
         } else {
             Log.i(TAG, "shutdown: complete")

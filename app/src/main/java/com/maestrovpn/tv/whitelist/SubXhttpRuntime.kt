@@ -430,7 +430,7 @@ internal object SubXhttpRuntime {
             SubXhttpProcess.fileLog("probe " + node.tag + " -> " + ip.hostAddress + " sni=" + (sni ?: "-"))
             val started = SystemClock.elapsedRealtime()
             openSocket().use { raw ->
-                raw.connect(InetSocketAddress(ip, DELAY_TARGET_PORT), IDLE_PROBE_TIMEOUT_MS)
+                raw.connect(InetSocketAddress(ip, portOf(node)), IDLE_PROBE_TIMEOUT_MS)
                 if (sni == null) {
                     // No TLS name to ask for: fall back to the handshake alone, tagged in the log so
                     // a "green but dead" report can be traced back to a well-formed manifest gap.
@@ -450,6 +450,14 @@ internal object SubXhttpRuntime {
             SubXhttpProcess.fileLog("probe " + node.tag + " tls failed: " + e.javaClass.simpleName + ": " + e.message)
             null
         }
+    }
+
+    /** The node's own entry port (settings.vnext[0].port); 443 when the manifest does not say. */
+    internal fun portOf(node: SubXhttpNode): Int {
+        val settings = node.outbound["settings"] as? JsonObject
+        val first = (settings?.get("vnext") as? JsonArray)?.firstOrNull() as? JsonObject
+        val port = (first?.get("port") as? JsonPrimitive)?.content?.toIntOrNull()
+        return port?.takeIf { it in 1..65_535 } ?: DELAY_TARGET_PORT
     }
 
     /** TLS name of the node entry: Reality first, then a plain TLS outbound; null when neither. */

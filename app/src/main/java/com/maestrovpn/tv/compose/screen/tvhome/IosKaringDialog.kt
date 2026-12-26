@@ -81,6 +81,16 @@ internal fun shareUrlForApp(baseUrl: String, appIndex: Int): String {
     return builder.build().toString()
 }
 
+/** TV share QR URL without this TV's device id / platform metadata. */
+internal fun tvShareUrl(baseUrl: String, androidMode: Boolean): String {
+    val base = MaestroSub.stripDeviceMetadata(baseUrl)
+    return if (androidMode) {
+        base
+    } else {
+        base + (if ('?' in base) "&" else "?") + "app=karing"
+    }
+}
+
 /** Display form of a subscription URL: scheme + host + first path segment, token masked. */
 internal fun maskSubUrl(url: String): String {
     val segments = url.split("/")
@@ -159,11 +169,7 @@ private fun ShareBody(
                 )
                 Spacer(Modifier.height(12.dp))
 
-                val shareUrl = if (androidMode) {
-                    s.baseUrl
-                } else {
-                    s.baseUrl + (if ('?' in s.baseUrl) "&" else "?") + "app=karing"
-                }
+                val shareUrl = tvShareUrl(s.baseUrl, androidMode)
                 Text(
                     if (androidMode) {
                         "Android: отсканируй в MaestroVPN — подключатся все протоколы подписки."

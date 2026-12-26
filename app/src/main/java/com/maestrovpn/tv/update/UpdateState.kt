@@ -173,6 +173,7 @@ object UpdateState {
 
                 val info = UpdateInfo.fromJson(json) ?: return@mutateAndProject false
                 if (info.versionCode <= BuildConfig.VERSION_CODE) {
+                    deleteInstalledApk()
                     clearCache()
                     return@mutateAndProject false
                 }
@@ -232,6 +233,12 @@ object UpdateState {
         },
         project = { _ -> },
     )
+
+    /** The cached APK of an already installed version is ~76 MB of dead weight on 8 GB TV boxes. */
+    private fun deleteInstalledApk() {
+        val path = Settings.cachedApkPath
+        if (path.isNotBlank()) runCatching { File(path).delete() }
+    }
 
     private fun clearCache() {
         Settings.cachedUpdateInfo = ""

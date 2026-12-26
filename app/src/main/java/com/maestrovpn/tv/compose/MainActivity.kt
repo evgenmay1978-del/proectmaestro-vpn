@@ -365,6 +365,9 @@ class MainActivity :
     }
 
     private fun startService0() {
+        // One system VPN at a time: same guard as BoxService.start() (tapping a server while the
+        // NeuroProtocol tunnel runs used to leave it alive on a revoked interface). No-op when idle.
+        AivpnTunnel.stopIfActive(this)
         lifecycleScope.launch(Dispatchers.IO) {
             if (Settings.rebuildServiceMode()) {
                 connection.reconnect()

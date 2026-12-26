@@ -100,7 +100,9 @@ class UpdateProfileWork {
                     if (!isTrustedSubUrl(profile.typed.remoteURL)) continue
                     val fetch = httpFetchSubscription(profile.typed.remoteURL, 6_000)
                     if (fetch is SubscriptionFetch.HttpError) {
-                        SubscriptionHealth.report(fetch.status)
+                        // Only the selected profile may raise the alert: an old profile left over from
+                        // a re-registration answers 404 and must not show "подписка отозвана".
+                        if (profile.id == selectedProfile) SubscriptionHealth.report(fetch.status)
                         Log.w(TAG, "refreshNow: sub HTTP ${fetch.status} profile=${profile.name}")
                         continue
                     }
@@ -199,7 +201,7 @@ class UpdateProfileWork {
                     // fetch + checkConfig, so a timed-out fetch never disturbs the live tunnel.
                     val fetch = httpFetchSubscription(profile.typed.remoteURL)
                     if (fetch is SubscriptionFetch.HttpError) {
-                        SubscriptionHealth.report(fetch.status)
+                        if (profile.id == selectedProfile) SubscriptionHealth.report(fetch.status)
                         Log.w(TAG, "sub HTTP ${fetch.status} profile=${profile.name}")
                         success = false
                     } else {
